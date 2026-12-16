@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "invalid_parameter",
+      "message": "limit must be a number from 1 to 500"
+    }
+  },
+  "status": 400
+}

@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "timeout",
+      "message": "the query took too long; narrow the range or filters"
+    }
+  },
+  "status": 503
+}

@@ -1,0 +1,306 @@
+{
+  "body": {
+    "coverage": {
+      "gaps": [],
+      "notes": [
+        "the range starts before Tide's first observation, 2026-03-02T12:00:00Z: earlier time is unknown, not zero"
+      ],
+      "sources": [
+        {
+          "capability": "full_within_scope",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T14:00:00Z",
+          "note": "origin requests and events the services log, within Blackbox's retention",
+          "partition": "feed",
+          "source": "blackbox",
+          "state": "ok"
+        },
+        {
+          "capability": "observed",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:40:00Z",
+          "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
+          "partition": "account",
+          "source": "cloudflare_access",
+          "state": "ok"
+        },
+        {
+          "capability": "sampled",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:12:00Z",
+          "note": "sampled security actions: each stands for sample_interval events",
+          "partition": "zone-test",
+          "source": "cloudflare_security",
+          "state": "ok"
+        },
+        {
+          "capability": "disabled",
+          "last_success_at": null,
+          "newest_event_at": null,
+          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
+          "partition": "http_requests",
+          "source": "cloudflare_logpush",
+          "state": "disabled"
+        }
+      ],
+      "state": "partial"
+    },
+    "data": {
+      "items": [
+        {
+          "action": "request",
+          "attributes": null,
+          "auth_allowed": null,
+          "background": false,
+          "content_type": "text/html",
+          "edge_status": null,
+          "event": "http",
+          "excluded": null,
+          "host": "personal.example.com",
+          "id": "e6d66094279d494c508d979acac5e859",
+          "ip_conflict": false,
+          "ip_trust": "origin_verified",
+          "kind": "http",
+          "meaningful": true,
+          "merge_state": "single",
+          "method": "GET",
+          "origin_duration_ms": 4,
+          "origin_status": 200,
+          "page_view": true,
+          "page_view_basis": "content_type",
+          "path": "/",
+          "project": "personal-site",
+          "referrer": null,
+          "referrer_evidence": null,
+          "refs": [
+            {
+              "blackbox_epoch": "3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d",
+              "blackbox_id": 20,
+              "likely_retained": true,
+              "source": "blackbox"
+            }
+          ],
+          "related_event_id": null,
+          "route": "/",
+          "sample_interval": null,
+          "sampled": false,
+          "security_action": null,
+          "service": "site",
+          "session_id": "1986c777bec966e4fbabf566e9bea709",
+          "sources": [
+            "blackbox"
+          ],
+          "static": false,
+          "status": 200,
+          "time": "2026-03-02T14:00:00Z",
+          "visitor_id": "307e7f1b1c824354f6883bd4bb2feded",
+          "visitor_label": "Visitor #307E…"
+        },
+        {
+          "action": "request",
+          "attributes": null,
+          "auth_allowed": null,
+          "background": false,
+          "content_type": "text/html",
+          "edge_status": null,
+          "event": "http",
+          "excluded": null,
+          "host": "www.example.com",
+          "id": "85a510dd15d519275ec9438548013920",
+          "ip_conflict": false,
+          "ip_trust": "origin_verified",
+          "kind": "http",
+          "meaningful": true,
+          "merge_state": "single",
+          "method": "GET",
+          "origin_duration_ms": 4,
+          "origin_status": 200,
+          "page_view": true,
+          "page_view_basis": "content_type",
+          "path": "/docs",
+          "project": "example-site",
+          "referrer": null,
+          "referrer_evidence": null,
+          "refs": [
+            {
+              "blackbox_epoch": "3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d",
+              "blackbox_id": 19,
+              "likely_retained": true,
+              "source": "blackbox"
+            }
+          ],
+          "related_event_id": null,
+          "route": "/docs",
+          "sample_interval": null,
+          "sampled": false,
+          "security_action": null,
+          "service": "site",
+          "session_id": "3dc3bfecb2b801583232cc940fecced9",
+          "sources": [
+            "blackbox"
+          ],
+          "static": false,
+          "status": 200,
+          "time": "2026-03-02T13:02:00Z",
+          "visitor_id": "3bb397ead49706fabf1cf040e575cb32",
+          "visitor_label": "Visitor #3BB3…"
+        },
+        {
+          "action": "request",
+          "attributes": null,
+          "auth_allowed": null,
+          "background": false,
+          "content_type": "text/html",
+          "edge_status": null,
+          "event": "http",
+          "excluded": null,
+          "host": "www.example.com",
+          "id": "825572a53e7a3340db1ec3205086a355",
+          "ip_conflict": false,
+          "ip_trust": "origin_verified",
+          "kind": "http",
+          "meaningful": true,
+          "merge_state": "single",
+          "method": "GET",
+          "origin_duration_ms": 4,
+          "origin_status": 200,
+          "page_view": true,
+          "page_view_basis": "content_type",
+          "path": "/",
+          "project": "example-site",
+          "referrer": "https://search.example.net/results",
+          "referrer_evidence": null,
+          "refs": [
+            {
+              "blackbox_epoch": "3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d",
+              "blackbox_id": 18,
+              "likely_retained": true,
+              "source": "blackbox"
+            }
+          ],
+          "related_event_id": null,
+          "route": "/",
+          "sample_interval": null,
+          "sampled": false,
+          "security_action": null,
+          "service": "site",
+          "session_id": "3dc3bfecb2b801583232cc940fecced9",
+          "sources": [
+            "blackbox"
+          ],
+          "static": false,
+          "status": 200,
+          "time": "2026-03-02T13:00:00Z",
+          "visitor_id": "3bb397ead49706fabf1cf040e575cb32",
+          "visitor_label": "Visitor #3BB3…"
+        },
+        {
+          "action": "request",
+          "attributes": null,
+          "auth_allowed": null,
+          "background": false,
+          "content_type": "text/html",
+          "edge_status": null,
+          "event": "http",
+          "excluded": "address",
+          "host": "www.example.com",
+          "id": "2c6124cb0cdeb23995632222047d1eab",
+          "ip_conflict": false,
+          "ip_trust": "origin_verified",
+          "kind": "http",
+          "meaningful": false,
+          "merge_state": "single",
+          "method": "GET",
+          "origin_duration_ms": 4,
+          "origin_status": 200,
+          "page_view": false,
+          "page_view_basis": null,
+          "path": "/",
+          "project": "example-site",
+          "referrer": null,
+          "referrer_evidence": null,
+          "refs": [
+            {
+              "blackbox_epoch": "3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d",
+              "blackbox_id": 17,
+              "likely_retained": true,
+              "source": "blackbox"
+            }
+          ],
+          "related_event_id": null,
+          "route": "/",
+          "sample_interval": null,
+          "sampled": false,
+          "security_action": null,
+          "service": "site",
+          "session_id": null,
+          "sources": [
+            "blackbox"
+          ],
+          "static": false,
+          "status": 200,
+          "time": "2026-03-02T12:50:00Z",
+          "visitor_id": null,
+          "visitor_label": null
+        },
+        {
+          "action": "request",
+          "attributes": null,
+          "auth_allowed": null,
+          "background": false,
+          "content_type": "text/html",
+          "edge_status": 200,
+          "event": "http",
+          "excluded": null,
+          "host": "www.example.com",
+          "id": "104691a0f63cef99c25bd318e075efb4",
+          "ip_conflict": false,
+          "ip_trust": "edge",
+          "kind": "http",
+          "meaningful": true,
+          "merge_state": "single",
+          "method": "GET",
+          "origin_duration_ms": null,
+          "origin_status": null,
+          "page_view": true,
+          "page_view_basis": "content_type",
+          "path": "/guide",
+          "project": "example-site",
+          "referrer": null,
+          "referrer_evidence": null,
+          "refs": [
+            {
+              "blackbox_epoch": null,
+              "blackbox_id": null,
+              "likely_retained": null,
+              "source": "cloudflare_logpush"
+            }
+          ],
+          "related_event_id": null,
+          "route": null,
+          "sample_interval": null,
+          "sampled": false,
+          "security_action": null,
+          "service": null,
+          "session_id": "ca0e7e01721ca00644cb4e1a3b3da289",
+          "sources": [
+            "cloudflare_logpush"
+          ],
+          "static": false,
+          "status": 200,
+          "time": "2026-03-02T12:42:00Z",
+          "visitor_id": "f1d28f32b4b1af172a94d5910a0f0219",
+          "visitor_label": "Visitor #F1D2…"
+        }
+      ],
+      "next_cursor": "c1.eyJ0IjoiMjAyNi0wMy0wMlQxMjo0MjowMFoiLCJpIjoiMTA0NjkxYTBmNjNjZWY5OWMyNWJkMzE4ZTA3NWVmYjQiLCJxIjoiZXZlbnRzOmRlc2MifQ"
+    },
+    "generated_at": "2026-03-02T15:00:00Z",
+    "range": {
+      "from": "2026-03-02T00:00:00Z",
+      "to": "2026-03-03T00:00:00Z"
+    },
+    "schema_version": 1
+  },
+  "status": 200
+}

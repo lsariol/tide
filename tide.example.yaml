@@ -1,0 +1,98 @@
+# Tide's settings. Copy to tide.yaml in the folder mounted at /etc/tide.
+# Every key is optional; what's shown is the default unless marked "example".
+# Unknown keys are refused, and changes take effect at the next restart.
+version: 1
+
+# Ignore source records older than this. Empty: everything the sources still have.
+historical_start: ""
+
+# Session inference, both inclusive: a gap up to inactivity continues the session; a gap up to
+# extension continues it only on the same page or with a referrer from the previous page.
+sessions:
+  inactivity: 15m
+  extension: 60m
+
+# Database size warnings, in decimal GB, written to stdout: once a day from warn_gb,
+# once an hour from urgent_gb. Nothing is deleted automatically.
+storage:
+  warn_gb: 4
+  urgent_gb: 5
+  sample_interval: 1h
+
+blackbox:
+  enabled: true
+  poll_interval: 5s
+  batch: 1000
+  gap_poll_interval: 5m
+  gap_overlap: 24h
+  retry_min: 1s
+  retry_max: 1m
+  # Hand-written request lines (component=http, msg=request) accepted per compose project.
+  # Their addresses are unverified unless ip_trust says otherwise. Example:
+  legacy:
+    - project: example-site
+      host: www.example.com
+      ip_trust: unverified
+
+# Stable project IDs. Aliases are compose project names, old and new; hosts are the
+# names a project serves. Example:
+projects:
+  - id: example
+    name: Example site
+    aliases: [example-site]
+    hosts: [www.example.com, example.com]
+
+# Compose projects not listed above become projects named after themselves.
+# Host names are only associated by this file unless hosts is true.
+discovery:
+  projects: true
+  hosts: false
+
+# Compose projects whose lines are never read.
+ignore_projects: [tide, blackbox, sonar, vista, cove, lighthouse, sparkdb, cloudflared]
+
+# Requests kept out of visitor statistics: stored and marked, never associated with a visitor.
+# Private and loopback addresses are always excluded.
+exclusions:
+  ips: ["203.0.113.50/32"]      # example: your own address, as documentation ranges show
+  user_agents: ["Sonar/"]
+  paths: ["/healthz", "/readyz"]
+
+classification:
+  static_prefixes: ["/static/", "/assets/"]
+  background_paths: []          # exact paths, or prefixes ending in /, such as /status/data
+  api_prefixes: ["/api/"]
+
+# Custom event attributes kept, when their values are plain and short.
+events:
+  attributes: [operation, outcome, duration_ms]
+
+# Edge and origin observations are one request with the same Ray ID, method, path and
+# host (or project), within this tolerance.
+merge:
+  tolerance: 30s
+
+# Every Cloudflare source is off until tide probe shows the token can read it.
+cloudflare:
+  account_id: ""                # example: 0123456789abcdef0123456789abcdef
+  access:
+    enabled: false
+    poll_interval: 60s
+    window: 1h
+    overlap: 10m
+    lag: 1m
+    per_page: 1000
+    max_pages: 50
+    lookback: 168h
+  security:
+    enabled: false
+    zones: []                   # example: [{tag: 0123456789abcdef0123456789abcdef, hosts: [www.example.com]}]
+    poll_interval: 2m
+    window: 1h
+    overlap: 10m
+    lag: 2m
+    limit: 1000
+    lookback: 720h
+    min_spacing: 1100ms
+  logpush:
+    enabled: false              # refused: no receiver until a destination and a spending cap are approved

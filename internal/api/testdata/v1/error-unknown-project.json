@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "not_found",
+      "message": "no project has that ID or alias"
+    }
+  },
+  "status": 404
+}

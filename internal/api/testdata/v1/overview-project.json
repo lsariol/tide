@@ -1,0 +1,326 @@
+{
+  "body": {
+    "coverage": {
+      "gaps": [],
+      "notes": [
+        "the range starts before Tide's first observation, 2026-03-02T12:00:00Z: earlier time is unknown, not zero"
+      ],
+      "sources": [
+        {
+          "capability": "full_within_scope",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T14:00:00Z",
+          "note": "origin requests and events the services log, within Blackbox's retention",
+          "partition": "feed",
+          "source": "blackbox",
+          "state": "ok"
+        },
+        {
+          "capability": "observed",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:40:00Z",
+          "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
+          "partition": "account",
+          "source": "cloudflare_access",
+          "state": "ok"
+        },
+        {
+          "capability": "sampled",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:12:00Z",
+          "note": "sampled security actions: each stands for sample_interval events",
+          "partition": "zone-test",
+          "source": "cloudflare_security",
+          "state": "ok"
+        },
+        {
+          "capability": "disabled",
+          "last_success_at": null,
+          "newest_event_at": null,
+          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
+          "partition": "http_requests",
+          "source": "cloudflare_logpush",
+          "state": "disabled"
+        }
+      ],
+      "state": "partial"
+    },
+    "data": {
+      "auth_decisions": 0,
+      "page_views": {
+        "change_ratio": null,
+        "current": 5,
+        "previous": null
+      },
+      "requests": {
+        "change_ratio": null,
+        "current": 8,
+        "previous": null
+      },
+      "requests_excluded": 1,
+      "requests_without_visitor": 0,
+      "responses_4xx": 1,
+      "responses_5xx": 0,
+      "security_events_sampled": 1,
+      "sessions_started": {
+        "change_ratio": null,
+        "current": 3,
+        "previous": null
+      },
+      "top_projects": [
+        {
+          "id": "example-site",
+          "name": "Example site",
+          "page_views": 5,
+          "requests": 8,
+          "responses_5xx": 0,
+          "sessions_started": 3,
+          "visitors": 3
+        }
+      ],
+      "top_referrers": [
+        {
+          "count": 1,
+          "name": "search.example.net"
+        }
+      ],
+      "trend": [
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T00:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T01:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T02:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T03:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T04:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T05:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T06:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T07:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T08:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T09:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T10:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T11:00:00Z",
+          "visitors": null
+        },
+        {
+          "page_views": 3,
+          "requests": 6,
+          "responses_4xx": 1,
+          "responses_5xx": 0,
+          "sessions_started": 2,
+          "start": "2026-03-02T12:00:00Z",
+          "visitors": 2
+        },
+        {
+          "page_views": 2,
+          "requests": 2,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 1,
+          "start": "2026-03-02T13:00:00Z",
+          "visitors": 1
+        },
+        {
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T14:00:00Z",
+          "visitors": 0
+        },
+        {
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T15:00:00Z",
+          "visitors": 0
+        },
+        {
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T16:00:00Z",
+          "visitors": 0
+        },
+        {
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T17:00:00Z",
+          "visitors": 0
+        },
+        {
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T18:00:00Z",
+          "visitors": 0
+        },
+        {
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T19:00:00Z",
+          "visitors": 0
+        },
+        {
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T20:00:00Z",
+          "visitors": 0
+        },
+        {
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T21:00:00Z",
+          "visitors": 0
+        },
+        {
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T22:00:00Z",
+          "visitors": 0
+        },
+        {
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T23:00:00Z",
+          "visitors": 0
+        }
+      ],
+      "visitors": {
+        "unit": "visitors",
+        "value": 3,
+        "windows": [
+          {
+            "visitors": 3,
+            "window": 227,
+            "window_end": "2026-03-08T00:00:00Z",
+            "window_start": "2025-12-08T00:00:00Z"
+          }
+        ]
+      }
+    },
+    "generated_at": "2026-03-02T15:00:00Z",
+    "range": {
+      "from": "2026-03-02T00:00:00Z",
+      "to": "2026-03-03T00:00:00Z"
+    },
+    "schema_version": 1
+  },
+  "status": 200
+}

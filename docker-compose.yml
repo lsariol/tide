@@ -1,0 +1,50 @@
+name: tide
+
+x-lighthouse:
+  deploy: releases                               # deployed on each version tag
+
+services:
+  tide:
+    build: .
+    container_name: tide
+    command: ["/tide", "serve"]
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m                              # measured: 8 MB idle; heap ~35 MB at normal load, ~80 MB at 10x; revisit after the pilot
+    stop_grace_period: 10s
+    expose: ["4040"]                             # on the spark network only, never published
+    environment:
+      - APP_ENV=prod
+      - TIDE_VERSION=${LIGHTHOUSE_DEPLOY_VERSION:-dev}
+      - TIDE_ADDR=:4040
+      - TIDE_CONFIG=/etc/tide/tide.yaml
+      - TIDE_BLACKBOX_URL=http://blackbox-api:3190
+      - LOG_LEVEL=info
+      - GOMEMLIMIT=200MiB                        # the Go runtime collects harder before reaching mem_limit
+      - TIDE_DATABASE_URL=${TIDE_DATABASE_URL}
+      - TIDE_DATABASE_MIGRATOR_URL=${TIDE_DATABASE_MIGRATOR_URL}
+      - TIDE_DATABASE_READER_URL=${TIDE_DATABASE_READER_URL}
+      - TIDE_VISITOR_HMAC_KEY=${TIDE_VISITOR_HMAC_KEY}
+      - SHARED_BLACKBOX_TIDE_TOKEN=${SHARED_BLACKBOX_TIDE_TOKEN}
+      # Optional: each line is added in the release that turns its consumer or source on,
+      # since every ${KEY} here must exist in the secret store before a deploy.
+      # - SHARED_TIDE_VISTA_TOKEN=${SHARED_TIDE_VISTA_TOKEN}
+      # - SHARED_TIDE_SONAR_TOKEN=${SHARED_TIDE_SONAR_TOKEN}
+      # - TIDE_CLOUDFLARE_ACCESS_TOKEN=${TIDE_CLOUDFLARE_ACCESS_TOKEN}
+      # - TIDE_CLOUDFLARE_ANALYTICS_TOKEN=${TIDE_CLOUDFLARE_ANALYTICS_TOKEN}
+    volumes:
+      - /srv/server/storage/tide/config:/etc/tide:ro   # tide.yaml; without it Tide runs on its defaults
+    healthcheck:
+      test: ["CMD", "/tide", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks: [spark]
+
+networks:
+  spark:
+    external: true

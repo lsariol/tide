@@ -1,0 +1,162 @@
+{
+  "body": {
+    "coverage": {
+      "gaps": [],
+      "notes": [
+        "the range starts before Tide's first observation, 2026-03-02T12:00:00Z: earlier time is unknown, not zero"
+      ],
+      "sources": [
+        {
+          "capability": "full_within_scope",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T14:00:00Z",
+          "note": "origin requests and events the services log, within Blackbox's retention",
+          "partition": "feed",
+          "source": "blackbox",
+          "state": "ok"
+        },
+        {
+          "capability": "observed",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:40:00Z",
+          "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
+          "partition": "account",
+          "source": "cloudflare_access",
+          "state": "ok"
+        },
+        {
+          "capability": "sampled",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:12:00Z",
+          "note": "sampled security actions: each stands for sample_interval events",
+          "partition": "zone-test",
+          "source": "cloudflare_security",
+          "state": "ok"
+        },
+        {
+          "capability": "disabled",
+          "last_success_at": null,
+          "newest_event_at": null,
+          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
+          "partition": "http_requests",
+          "source": "cloudflare_logpush",
+          "state": "disabled"
+        }
+      ],
+      "state": "partial"
+    },
+    "data": [
+      {
+        "project": {
+          "aliases": [
+            "example-web"
+          ],
+          "created_at": "2026-03-01T00:00:00Z",
+          "hosts": [
+            "www.example.com"
+          ],
+          "id": "example-site",
+          "name": "Example site",
+          "origin": "config",
+          "services": [
+            "site"
+          ]
+        },
+        "stats": {
+          "id": "example-site",
+          "name": "Example site",
+          "page_views": 5,
+          "requests": 8,
+          "responses_5xx": 0,
+          "sessions_started": 3,
+          "visitors": 3
+        }
+      },
+      {
+        "project": {
+          "aliases": [
+            "legacy-web"
+          ],
+          "created_at": "2026-03-01T00:00:00Z",
+          "hosts": [
+            "legacy.example.com"
+          ],
+          "id": "legacy-site",
+          "name": "legacy-site",
+          "origin": "config",
+          "services": [
+            "site"
+          ]
+        },
+        "stats": {
+          "id": "legacy-site",
+          "name": "legacy-site",
+          "page_views": 1,
+          "requests": 1,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "visitors": 0
+        }
+      },
+      {
+        "project": {
+          "aliases": [
+            "personal-web"
+          ],
+          "created_at": "2026-03-01T00:00:00Z",
+          "hosts": [
+            "personal.example.com"
+          ],
+          "id": "personal-site",
+          "name": "Personal site",
+          "origin": "config",
+          "services": [
+            "site"
+          ]
+        },
+        "stats": {
+          "id": "personal-site",
+          "name": "Personal site",
+          "page_views": 4,
+          "requests": 5,
+          "responses_5xx": 0,
+          "sessions_started": 2,
+          "visitors": 1
+        }
+      },
+      {
+        "project": {
+          "aliases": [
+            "status-web"
+          ],
+          "created_at": "2026-03-01T00:00:00Z",
+          "hosts": [
+            "status.example.com"
+          ],
+          "id": "status-site",
+          "name": "Status page",
+          "origin": "config",
+          "services": [
+            "site"
+          ]
+        },
+        "stats": {
+          "id": "status-site",
+          "name": "Status page",
+          "page_views": 2,
+          "requests": 2,
+          "responses_5xx": 0,
+          "sessions_started": 1,
+          "visitors": 1
+        }
+      }
+    ],
+    "generated_at": "2026-03-02T15:00:00Z",
+    "range": {
+      "from": "2026-03-02T00:00:00Z",
+      "to": "2026-03-03T00:00:00Z"
+    },
+    "schema_version": 1
+  },
+  "status": 200
+}

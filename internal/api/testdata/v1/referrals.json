@@ -1,0 +1,97 @@
+{
+  "body": {
+    "coverage": {
+      "gaps": [],
+      "notes": [
+        "the range starts before Tide's first observation, 2026-03-02T12:00:00Z: earlier time is unknown, not zero"
+      ],
+      "sources": [
+        {
+          "capability": "full_within_scope",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T14:00:00Z",
+          "note": "origin requests and events the services log, within Blackbox's retention",
+          "partition": "feed",
+          "source": "blackbox",
+          "state": "ok"
+        },
+        {
+          "capability": "observed",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:40:00Z",
+          "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
+          "partition": "account",
+          "source": "cloudflare_access",
+          "state": "ok"
+        },
+        {
+          "capability": "sampled",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:12:00Z",
+          "note": "sampled security actions: each stands for sample_interval events",
+          "partition": "zone-test",
+          "source": "cloudflare_security",
+          "state": "ok"
+        },
+        {
+          "capability": "disabled",
+          "last_success_at": null,
+          "newest_event_at": null,
+          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
+          "partition": "http_requests",
+          "source": "cloudflare_logpush",
+          "state": "disabled"
+        }
+      ],
+      "state": "partial"
+    },
+    "data": {
+      "direct_or_unknown_sessions": 3,
+      "external_referrers": [
+        {
+          "count": 1,
+          "name": "search.example.net"
+        }
+      ],
+      "internal_referrers": [
+        {
+          "count": 1,
+          "name": "personal.example.com"
+        }
+      ],
+      "landing_pages": [
+        {
+          "page": {
+            "host": "personal.example.com",
+            "path": "/",
+            "project": "personal-site"
+          },
+          "sessions": 2
+        },
+        {
+          "page": {
+            "host": "www.example.com",
+            "path": "/",
+            "project": "example-site"
+          },
+          "sessions": 1
+        },
+        {
+          "page": {
+            "host": "www.example.com",
+            "path": "/docs",
+            "project": "example-site"
+          },
+          "sessions": 1
+        }
+      ]
+    },
+    "generated_at": "2026-03-02T15:00:00Z",
+    "range": {
+      "from": "2026-03-02T00:00:00Z",
+      "to": "2026-03-03T00:00:00Z"
+    },
+    "schema_version": 1
+  },
+  "status": 200
+}

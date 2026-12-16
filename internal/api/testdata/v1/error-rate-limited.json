@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "rate_limited",
+      "message": "too many queries at once; retry in a second"
+    }
+  },
+  "status": 429
+}
