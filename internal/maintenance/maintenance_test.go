@@ -172,6 +172,43 @@ func TestForgetAndReplay(t *testing.T) {
 	if derived(t, l) != after {
 		t.Error("a rebuild after the deletion changed data")
 	}
+
+	// A restart (a new processor) then a full re-read from every source, as after a Blackbox
+	// restore under a new epoch, with the address also written as IPv4-mapped IPv6.
+	l.Proc = ingest.NewProcessor(l.Cfg, testdb.JourneyKey)
+	var again []ingestObservation
+	for _, page := range testdb.JourneyFeed() {
+		for _, rec := range page {
+			if o, v, _ := l.Norm.Blackbox(rec, "restored-epoch"); v == ingest.Accepted && o.IP == ip {
+				o.ContentFP = "restored-" + o.ExternalKey
+				again = append(again, o)
+			}
+		}
+	}
+	for _, e := range testdb.JourneyAccess() {
+		if e.IPAddress == testdb.IPA {
+			o, _, _ := l.Norm.Access(e)
+			again = append(again, o)
+			e.IPAddress, e.RayID = "::ffff:"+testdb.IPA, "0123456789abcdef"
+			o, _, _ = l.Norm.Access(e)
+			again = append(again, o)
+		}
+	}
+	for _, e := range testdb.JourneySecurity() {
+		if e.ClientIP == testdb.IPA {
+			o, _, _ := l.Norm.Security("zone-test", e)
+			again = append(again, o)
+		}
+	}
+	if len(again) < 10 {
+		t.Fatalf("only %d replayed observations carry the address", len(again))
+	}
+	if res := l.Apply(t, again); res.Accepted != 0 || res.Suppressed != len(again) {
+		t.Errorf("replay after a restart: %+v, want all %d suppressed", res, len(again))
+	}
+	if derived(t, l) != after {
+		t.Error("a replay after a restart brought deleted data back")
+	}
 }
 
 type ingestObservation = domain.Observation
