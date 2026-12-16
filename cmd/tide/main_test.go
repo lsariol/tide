@@ -1,0 +1,38 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestCheckHealth(t *testing.T) {
+	answer := func(code int, body string) string {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/readyz" {
+				http.NotFound(w, r)
+				return
+			}
+			w.WriteHeader(code)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL
+	}
+	cases := []struct {
+		name string
+		base string
+		ok   bool
+	}{
+		{"ready", answer(200, `{"status":"ready"}`), true},
+		{"starting: migrations not finished", answer(503, `{"status":"not_ready","reason":"starting"}`), false},
+		{"ready before, database down now", answer(503, `{"status":"not_ready","reason":"the database isn't reachable or its schema is behind"}`), true},
+		{"not Tide", answer(503, `<html>`), false},
+		{"no server", "http://127.0.0.1:1", false},
+	}
+	for _, c := range cases {
+		if err := checkHealth(c.base); (err == nil) != c.ok {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}

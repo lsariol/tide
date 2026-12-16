@@ -33,15 +33,15 @@ type CounterSemantics struct {
 // StorageBrief is the size and warning level.
 type StorageBrief struct {
 	DatabaseBytes int64  `json:"database_bytes"`
-	Level         string `json:"warning_level"` // none, warning or urgent
+	Level         string `json:"warning_level" enum:"none|warning|urgent"`
 }
 
 // SourceStatus is one source partition: durable progress and this process's runtime state.
 type SourceStatus struct {
 	Source              string          `json:"source"`
 	Partition           string          `json:"partition"`
-	Capability          string          `json:"capability"`
-	State               string          `json:"state"`
+	Capability          string          `json:"capability" enum:"full_within_scope|observed|sampled|disabled"`
+	State               string          `json:"state" enum:"ok|degraded|stale|unknown|disabled"`
 	Note                string          `json:"note,omitempty"`
 	Epoch               *string         `json:"epoch"`
 	Coverage            string          `json:"coverage"`
@@ -156,13 +156,24 @@ func (e *Engine) Status(ctx context.Context, reg *health.Registry, version strin
 	}
 	st.Storage.Level = level(storage, st.Storage.DatabaseBytes)
 	for _, s := range st.Sources {
-		switch s.State {
-		case "stale", "degraded":
-			msg := fmt.Sprintf("%s/%s is %s", s.Source, s.Partition, s.State)
-			if s.LastError != "" {
-				msg += ": " + s.LastError
-			}
-			st.Attention = append(st.Attention, msg)
+		msg := ""
+		switch {
+		case s.State == "stale" || s.State == "degraded":
+			msg = fmt.Sprintf("%s/%s is %s", s.Source, s.Partition, s.State)
+		case s.State == "unknown" && s.ConsecutiveFailures > 0:
+			// Failing since its first attempt, such as a wrong token: it has never answered.
+			msg = fmt.Sprintf("%s/%s has never answered", s.Source, s.Partition)
+		default:
+			continue
+		}
+		if s.LastError != "" {
+			msg += ": " + s.LastError
+		}
+		st.Attention = append(st.Attention, msg)
+	}
+	for _, r := range reg.Sources() {
+		if r.State == health.Misconfigured {
+			st.Attention = append(st.Attention, r.Name+" is off: "+r.DisabledReason)
 		}
 	}
 	if st.Storage.Level != "none" {
@@ -192,7 +203,7 @@ type Storage struct {
 	EstimatedRows     map[string]int64 `json:"estimated_rows"`
 	WarnGB            float64          `json:"warn_gb"`
 	UrgentGB          float64          `json:"urgent_gb"`
-	Level             string           `json:"warning_level"`
+	Level             string           `json:"warning_level" enum:"none|warning|urgent"`
 	LastWarnedAt      *time.Time       `json:"last_warned_at"`
 	GrowthPerDay      *float64         `json:"growth_bytes_per_day"`
 	GrowthPerMonth    *float64         `json:"growth_bytes_per_30_days"`

@@ -352,7 +352,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // ErrorBody is every error's shape.
 type ErrorBody struct {
 	Error struct {
-		Code    string `json:"code"`
+		Code    string `json:"code" enum:"unauthorized|forbidden|unknown_parameter|invalid_parameter|invalid_range|invalid_cursor|not_found|method_not_allowed|rate_limited|unavailable|timeout"`
 		Message string `json:"message"`
 	} `json:"error"`
 }
@@ -366,7 +366,7 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 
 // Health is /healthz's answer.
 type Health struct {
-	Status  string `json:"status"`
+	Status  string `json:"status" enum:"ok"`
 	Version string `json:"version"`
 }
 
@@ -374,17 +374,21 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, Health{Status: "ok", Version: s.opts.Version})
 }
 
+// ReasonStarting is /readyz's reason until migrations have finished and the database pools are open.
+const ReasonStarting = "starting"
+
 // Readiness is /readyz's answer: the database, its schema and the read path, whatever the sources do.
 type Readiness struct {
-	Status string `json:"status"`
+	Status string `json:"status" enum:"ready|not_ready"`
 	Reason string `json:"reason,omitempty"`
 }
 
 func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
-	if s.opts.Ready == nil {
-		writeJSON(w, http.StatusServiceUnavailable, Readiness{Status: "not_ready", Reason: "starting"})
+	// "starting" means never ready since the process began: the healthcheck fails on it, and only on it.
+	if s.opts.Ready == nil || (s.opts.Available != nil && !s.opts.Available()) {
+		writeJSON(w, http.StatusServiceUnavailable, Readiness{Status: "not_ready", Reason: ReasonStarting})
 		return
 	}
 	if err := s.opts.Ready(ctx); err != nil {

@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"github.com/lsariol/blackboxlog"
 	"golang.org/x/term"
 
+	"github.com/lsariol/tide/internal/api"
 	"github.com/lsariol/tide/internal/config"
 	"github.com/lsariol/tide/internal/domain"
 	"github.com/lsariol/tide/internal/maintenance"
@@ -41,7 +43,7 @@ func init() {
 	commands = []command{
 		{"serve", "Run the service: the API, the source workers and storage checks", "tide serve", nil,
 			[]string{"tide serve"}, runServe},
-		{"health", "Exit 0 if the server in this container answers /healthz", "tide health", nil,
+		{"health", "Exit 0 once the server in this container has become ready, then while it answers", "tide health", nil,
 			[]string{"docker exec tide /tide health"}, runHealth},
 		{"rebuild", "Derive events, visitors and sessions again from stored observations", "tide rebuild [--apply] [--yes]",
 			[]string{"--apply  Commit the rebuild; without it the rebuild is a dry run that only reports", "--yes    Don't ask before applying"},
@@ -122,18 +124,33 @@ func runHealth(args []string) int {
 		addr = ":4040"
 	}
 	_, port, _ := strings.Cut(addr, ":")
-	client := http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get("http://127.0.0.1:" + port + "/healthz")
-	if err != nil {
+	if err := checkHealth("http://127.0.0.1:" + port); err != nil {
 		fmt.Fprintf(os.Stderr, "✗ health: %v\n", err)
 		return 1
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		fmt.Fprintf(os.Stderr, "✗ health: the server answered %s\n", resp.Status)
-		return 1
-	}
 	return 0
+}
+
+// checkHealth passes once Tide has been ready, then while its server answers: start-up readiness gates
+// a deploy, and a later database outage shows in /readyz without failing the container.
+func checkHealth(base string) error {
+	client := http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(base + "/readyz")
+	if err != nil {
+		return fmt.Errorf("the server isn't answering: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		return nil
+	}
+	var r api.Readiness
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&r); err != nil {
+		return fmt.Errorf("the server answered %s", resp.Status)
+	}
+	if r.Reason == api.ReasonStarting {
+		return errors.New("not ready yet: migrations or the database connection haven't finished; see the container's log")
+	}
+	return nil
 }
 
 // setup reads the environment and settings for a maintenance command.

@@ -189,6 +189,10 @@ func (g *schemaGen) fields(t reflect.Type, props map[string]any, required *[]str
 			n = f.Name
 		}
 		props[n] = g.schema(f.Type)
+		// enum:"a|b" lists a string field's values, so consumers can switch on them.
+		if values := f.Tag.Get("enum"); values != "" {
+			props[n].(map[string]any)["enum"] = strings.Split(values, "|")
+		}
 		if !strings.Contains(opts, "omitempty") {
 			*required = append(*required, n)
 		}

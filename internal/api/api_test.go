@@ -2,7 +2,9 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"net/http"
 	"net/http/httptest"
@@ -130,8 +132,25 @@ func TestUnavailableWhileStarting(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"version":"v0.0.0-test"`) {
 		t.Fatalf("healthz: %d %s", w.Code, w.Body)
 	}
-	if w := get(s, "/readyz", ""); w.Code != 503 {
-		t.Fatalf("readyz without a database: %d", w.Code)
+	if w := get(s, "/readyz", ""); w.Code != 503 || !strings.Contains(w.Body.String(), `"reason":"starting"`) {
+		t.Fatalf("readyz without a database: %d %s", w.Code, w.Body)
+	}
+}
+
+// Once ready, a database failure is reported as such, not as starting, so the healthcheck keeps passing.
+func TestReadinessAfterStart(t *testing.T) {
+	s, err := New(Options{
+		Getenv:    tokens(map[string]string{"SHARED_TIDE_VISTA_TOKEN": vistaToken}),
+		Available: func() bool { return true },
+		Ready:     func(context.Context) error { return errors.New("database: reading as tide_reader: connection refused") },
+		Version:   "v0.0.0-test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := get(s, "/readyz", "")
+	if w.Code != 503 || strings.Contains(w.Body.String(), `"reason":"starting"`) {
+		t.Fatalf("readyz after a database failure: %d %s", w.Code, w.Body)
 	}
 }
 

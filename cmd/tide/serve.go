@@ -60,7 +60,7 @@ func runServe(args []string) int {
 	defer stop()
 
 	reg := health.New(time.Now())
-	sources, infos := chooseSources(env, &cfg, reg)
+	sources, infos := chooseSources(env, &cfg, reg, log)
 	engine := &analytics.Engine{Now: time.Now, Sources: infos}
 	var ready atomic.Pointer[store.Store]
 	srv, err := api.New(api.Options{
@@ -170,18 +170,26 @@ func startStore(ctx context.Context, env config.Env, cfg *config.File, log *slog
 }
 
 // chooseSources turns on each source whose settings and credentials are present, and describes all of them.
-func chooseSources(env config.Env, cfg *config.File, reg *health.Registry) (ingest.Sources, []analytics.SourceInfo) {
+func chooseSources(env config.Env, cfg *config.File, reg *health.Registry, log *slog.Logger) (ingest.Sources, []analytics.SourceInfo) {
 	var src ingest.Sources
 	var infos []analytics.SourceInfo
 	off := func(name, source, partition, why string) {
 		reg.Update(name, func(s *health.Source) { s.Enabled, s.State, s.DisabledReason = false, "disabled", why })
 		infos = append(infos, analytics.SourceInfo{Source: source, Partition: partition, Capability: "disabled", Note: why})
 	}
+	// An enabled source without its token stays off, but is reported, so it isn't mistaken for one left off.
+	noToken := func(name, source, partition, key string) {
+		why := "enabled in the settings, but " + key + " isn't set"
+		reg.Update(name, func(s *health.Source) { s.Enabled, s.State, s.DisabledReason = false, health.Misconfigured, why })
+		infos = append(infos, analytics.SourceInfo{Source: source, Partition: partition, Capability: "disabled", Note: why})
+		log.Error("source can't start", "component", "ingest", "source", name, "key", key,
+			"err", fmt.Errorf("config: %s is enabled but %s isn't set; add it in the secret store and the compose file, or disable the source", name, key))
+	}
 	switch {
 	case !cfg.Blackbox.Enabled:
 		off(domain.SourceBlackbox, domain.SourceBlackbox, "feed", "blackbox.enabled is false")
 	case env.BlackboxToken == "":
-		off(domain.SourceBlackbox, domain.SourceBlackbox, "feed", config.KeyBlackboxToken+" isn't set")
+		noToken(domain.SourceBlackbox, domain.SourceBlackbox, "feed", config.KeyBlackboxToken)
 	default:
 		src.Blackbox = blackbox.New(env.BlackboxURL, env.BlackboxToken)
 		infos = append(infos, analytics.SourceInfo{Source: domain.SourceBlackbox, Partition: "feed", Capability: "full_within_scope",
@@ -192,7 +200,7 @@ func chooseSources(env config.Env, cfg *config.File, reg *health.Registry) (inge
 	case !a.Enabled:
 		off(domain.SourceAccess, domain.SourceAccess, "account", "off until verified with tide probe")
 	case env.CloudflareAccessToken == "":
-		off(domain.SourceAccess, domain.SourceAccess, "account", config.KeyCFAccessToken+" isn't set")
+		noToken(domain.SourceAccess, domain.SourceAccess, "account", config.KeyCFAccessToken)
 	default:
 		src.Access = cloudflare.New(cfg.Cloudflare.APIBase, env.CloudflareAccessToken)
 		infos = append(infos, analytics.SourceInfo{Source: domain.SourceAccess, Partition: "account", Capability: "observed",
@@ -203,7 +211,7 @@ func chooseSources(env config.Env, cfg *config.File, reg *health.Registry) (inge
 	case !sec.Enabled:
 		off(domain.SourceSecurity, domain.SourceSecurity, "zones", "off until verified with tide probe")
 	case env.CloudflareAnalyticsToken == "":
-		off(domain.SourceSecurity, domain.SourceSecurity, "zones", config.KeyCFAnalyticToken+" isn't set")
+		noToken(domain.SourceSecurity, domain.SourceSecurity, "zones", config.KeyCFAnalyticToken)
 	default:
 		src.Security = cloudflare.New(cfg.Cloudflare.APIBase, env.CloudflareAnalyticsToken)
 		for _, z := range sec.Zones {

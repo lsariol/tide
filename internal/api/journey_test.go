@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -441,6 +442,51 @@ func TestCoverageStates(t *testing.T) {
 	c = at(now, journeySources, dayFrom.Add(12*time.Hour), dayTo)
 	if c.State != "partial" || c.Sources[1].State != "degraded" {
 		t.Errorf("degraded: %+v", c)
+	}
+}
+
+// A failing source and an enabled one without its token are each named in attention, apart from the
+// sources left off, and neither stops Blackbox's data from being served.
+func TestSourceProblemsInStatus(t *testing.T) {
+	j := newJourneyAPI(t)
+	if _, err := j.l.DB.Store.Write.Exec(context.Background(), `UPDATE tide.source_state SET consecutive_failures = 3,
+		last_error = 'Cloudflare: 403: Authentication error', last_error_at = $1 WHERE source = 'cloudflare_access'`, testdb.JourneyNow.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	j.reg.Update("cloudflare_security", func(s *health.Source) {
+		s.State, s.DisabledReason = health.Misconfigured, "enabled in the settings, but TIDE_CLOUDFLARE_ANALYTICS_TOKEN isn't set"
+	})
+	code, m, body := j.get(t, "/v1/status", sonarToken)
+	if code != 200 {
+		t.Fatalf("status: %d", code)
+	}
+	want := []any{
+		"cloudflare_access/account is degraded: Cloudflare: 403: Authentication error",
+		"cloudflare_security is off: enabled in the settings, but TIDE_CLOUDFLARE_ANALYTICS_TOKEN isn't set",
+	}
+	if got := dig(m, "data", "attention"); !reflect.DeepEqual(got, want) {
+		t.Errorf("attention: %v", got)
+	}
+	if s := dig(m, "data", "sources", 0, "state"); s != "ok" {
+		t.Errorf("blackbox: %v", s)
+	}
+	if s := dig(m, "data", "sources", 3, "state"); s != "disabled" {
+		t.Errorf("logpush, left off: %v", s)
+	}
+	golden(t, "status-source-problems", code, body)
+	if code, m, _ := j.get(t, "/v1/overview?"+day, vistaToken); code != 200 || num(m, "data", "page_views", "current") != 12 {
+		t.Errorf("overview with a failing source: %d %v", code, dig(m, "data", "page_views"))
+	}
+	// Failing since its first attempt, as with a wrong token on the first day.
+	if _, err := j.l.DB.Store.Write.Exec(context.Background(), `UPDATE tide.source_state SET last_success_at = NULL WHERE source = 'cloudflare_access'`); err != nil {
+		t.Fatal(err)
+	}
+	_, m, _ = j.get(t, "/v1/status", sonarToken)
+	if s := dig(m, "data", "sources", 1, "state"); s != "unknown" {
+		t.Errorf("never answered: %v", s)
+	}
+	if got := dig(m, "data", "attention", 0); got != "cloudflare_access/account has never answered: Cloudflare: 403: Authentication error" {
+		t.Errorf("attention: %v", dig(m, "data", "attention"))
 	}
 }
 

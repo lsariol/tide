@@ -13,7 +13,7 @@ type Source struct {
 	Name           string     `json:"name"`
 	Enabled        bool       `json:"enabled"`
 	DisabledReason string     `json:"disabled_reason,omitempty"`
-	State          string     `json:"state"` // starting, running, catching_up, degraded, waiting, disabled, stopped
+	State          string     `json:"state" enum:"starting|running|catching_up|degraded|disabled|misconfigured|stopped"`
 	Note           string     `json:"note,omitempty"`
 	LastError      string     `json:"last_error,omitempty"`
 	LastErrorAt    *time.Time `json:"last_error_at"`
@@ -29,6 +29,9 @@ type Source struct {
 	Suppressed     int64      `json:"suppressed"`
 	Failed         int64      `json:"failed"`
 }
+
+// Misconfigured is the state of a source enabled in the settings whose token isn't set.
+const Misconfigured = "misconfigured"
 
 // Registry is shared by the workers and the API.
 type Registry struct {

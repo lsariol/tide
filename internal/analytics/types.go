@@ -26,7 +26,7 @@ type Range struct {
 // Coverage says how complete an answer is. State is one of complete_within_observed_scope,
 // partial, sampled, unknown, disabled or stale.
 type Coverage struct {
-	State   string           `json:"state"`
+	State   string           `json:"state" enum:"complete_within_observed_scope|partial|sampled|unknown|disabled|stale"`
 	Sources []SourceCoverage `json:"sources"`
 	Gaps    []GapInfo        `json:"gaps"`
 	Notes   []string         `json:"notes"`
@@ -36,8 +36,8 @@ type Coverage struct {
 type SourceCoverage struct {
 	Source        string     `json:"source"`
 	Partition     string     `json:"partition"`
-	Capability    string     `json:"capability"` // observed, full_within_scope, sampled, aggregate or disabled
-	State         string     `json:"state"`      // ok, degraded, stale, disabled or unknown
+	Capability    string     `json:"capability" enum:"full_within_scope|observed|sampled|disabled"`
+	State         string     `json:"state" enum:"ok|degraded|stale|unknown|disabled"`
 	LastSuccessAt *time.Time `json:"last_success_at"`
 	NewestEventAt *time.Time `json:"newest_event_at"`
 	Note          string     `json:"note,omitempty"`
