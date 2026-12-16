@@ -6,7 +6,7 @@ Tide is a self-hosted, privacy-conscious analytics service for a small set of we
 
 - **No tracking script.** Tide reads what the services already log, through [Blackbox](https://github.com/lsariol/blackbox)'s log feed. Optionally it adds Cloudflare Access sign-in decisions and sampled Cloudflare security events. Nothing runs in visitors' browsers.
 - **One event per request.** A request seen both at the edge and at the origin becomes one event, matched by its Cloudflare Ray ID, method, path and time. Replays, restarts and overlapping polls never count anything twice.
-- **Visitors without storing who they are.** A visitor is a keyed hash (HMAC-SHA256) of the client address within a fixed 90-day window, shown as an opaque label such as `Visitor #A82F…`. IDs never link across windows. Addresses are kept in two tables the read-only role can't open. Only the visitor detail endpoint shows them, and every read of it is audited.
+- **Visitors without storing who they are.** A visitor is a keyed hash (HMAC-SHA256) of the client address within a fixed 90-day window, shown as an opaque label such as `Visitor #A82F…`. IDs never link across windows. Each request's address is kept in a table the API's read-only database role can't open. The one address behind each visitor is kept for the visitor detail endpoint, the only answer that shows it, and every read of it is audited.
 - **Sessions with their evidence.** A session continues within 15 minutes of activity. It extends to 60 minutes only on the same page, or with an observed referrer from the page before. Late events recompute the sessions they touch. Each step in a journey says whether it was observed (a referrer) or inferred (chronology).
 - **Honest coverage.** Every answer says which sources it rests on, whether they were current, sampled or failing, and which known gaps fall in its range. Unknown values are `null`, never zero.
 - **Rebuilds and deletion.** `tide rebuild` derives everything again from stored observations, as a dry run first. `tide forget` deletes one address's data and keeps replays from bringing it back.
@@ -66,6 +66,24 @@ Ranges are UTC and half-open, `[from, to)`, given as RFC 3339 times: seven days 
 
 `coverage.state` is `complete_within_observed_scope`, `partial`, `sampled`, `unknown`, `disabled` or `stale`. A range spanning several 90-day windows counts `visitor_windows`, not visitors, since one person is a different visitor in each window. Errors are `{"error": {"code": "...", "message": "..."}}`, with one of these codes: `unauthorized` (401), `forbidden` (403), `unknown_parameter`, `invalid_parameter`, `invalid_range` or `invalid_cursor` (400), `not_found` (404), `method_not_allowed` (405), `rate_limited` (429, with `Retry-After`), and `unavailable` or `timeout` (503).
 
+### Identifiers and pagination
+
+- **Visitor IDs** stay the same for an address throughout its 90-day window. One stops resolving (`404`) when its data is deleted with `tide forget`, and every one changes if the visitor key changes.
+- **Session IDs** are derived from the visitor and the session's first event, so they can change after the fact. An event that arrives late (after a source outage, or a re-read of Blackbox's feed) can become a session's new first event, join two sessions into one, or split one. A consumer should treat a session ID as a current reference, not a permanent key. When `GET /v1/sessions/{id}` answers `404`, look the session up again with `GET /v1/sessions?visitor=<visitor ID>` over a range around the time it started.
+- **Lists** return `next_cursor`, which is `null` on the last page. A cursor works only with the same filters and range it came from: anything else is `invalid_cursor`. Each page reflects the data when it's read, so a session that changes between pages can move or appear twice; deduplicate by ID.
+
+### Monitoring
+
+`/healthz` answers `200` while the HTTP server runs. `/readyz` answers `200` while the database, its schema and the read path work, and `503` with a `reason` otherwise: `starting` until the migrations have run and the connections are open, then a description of the database problem. Neither needs a token, and neither depends on a source: Tide starts, serves and stays ready while Blackbox or Cloudflare is unreachable. The container's healthcheck (`tide health`) fails while `/readyz` says `starting`, so a version that can't migrate or reach its database never turns healthy and a deployment tool can roll it back. Once Tide has been ready, the healthcheck passes while the server answers, and a later database outage shows in `/readyz` and `/v1/status` instead. `GET /v1/status` (`status:read`) says what needs attention in `attention`, a list that is empty when all is well. Each source partition has a `state`:
+
+| `state` | Meaning |
+|---|---|
+| `ok` | Answering normally |
+| `degraded` | Its last attempts failed; `last_error` says why |
+| `stale` | No successful read for three poll intervals or five minutes, whichever is longer |
+| `unknown` | It has never answered; with `consecutive_failures` above zero it is failing, such as with a wrong token |
+| `disabled` | Left off in the settings. A source enabled in the settings without its token is also off, but its runtime state is `misconfigured` and it's listed in `attention`. |
+
 Example answers for every endpoint, every error and every coverage state are in [`internal/api/testdata/v1/`](internal/api/testdata/v1/). They're generated from a synthetic two-site journey and checked by the tests.
 
 ## The CLI
@@ -79,7 +97,7 @@ docker exec -it tide /tide rebuild
 | Command | What it does |
 |---|---|
 | `serve` | Runs the API, the source workers and the storage checks |
-| `health` | Exits 0 while the server in the container answers `/healthz` |
+| `health` | The container's healthcheck. It fails until the server has migrated its database and opened its connections, then passes while the server answers. |
 | `rebuild [--apply]` | Derives events, visitors and sessions again from stored observations, under a lock that pauses ingestion. Without `--apply` it reports what would change and rolls back. |
 | `forget (--ip <address> \| --visitor <id>) [--apply]` | Deletes one address's observations, events, visitors and sessions, and records a keyed suppression so replays stay deleted. It reports counts, never the address. |
 | `probe` | Checks, read-only, what the Cloudflare tokens can read: plan, fields, retention and limits |
@@ -130,7 +148,7 @@ Deployment values and secrets come from the environment:
 | `TIDE_DATABASE_URL` | | Postgres connection string for `tide_app` |
 | `TIDE_DATABASE_MIGRATOR_URL` | | Postgres connection string for `tide_migrator`, which runs the migrations at start-up |
 | `TIDE_DATABASE_READER_URL` | | Postgres connection string for `tide_reader`, which the API reads with |
-| `TIDE_VISITOR_HMAC_KEY` | | The visitor key, at least 32 characters. Changing it changes every visitor ID, so old and new IDs never match. |
+| `TIDE_VISITOR_HMAC_KEY` | | The visitor key, at least 32 characters. It's a persistent identity key: keep it and back it up with the database. Changing it changes every visitor and session ID, and stops earlier `tide forget` suppressions from matching. |
 | `TIDE_BLACKBOX_URL` | `http://blackbox-api:3190` | Blackbox's API |
 | `SHARED_BLACKBOX_TIDE_TOKEN` | | Tide's Blackbox token, with `feed:read` and `status:read`; the feed is off while it's empty |
 | `SHARED_TIDE_VISTA_TOKEN` | | The `vista` consumer's token: `analytics:read`, `visitor:detail` and `status:read`; off while empty |
@@ -156,7 +174,7 @@ go test -race -count=1 ./...
 scripts/test-db.sh down
 ```
 
-`go test ./internal/api -run 'Journey|OpenAPI|Coverage|ErrorFixtures' -update` rewrites the example answers after a deliberate change to the API. `TIDE_PERF=2000 TIDE_PERF_DAYS=30 go test ./internal/api -run Performance -v` measures ingestion and query times on synthetic traffic of 2,000 requests a day.
+`go test ./internal/api -run 'Journey|OpenAPI|Coverage|ErrorFixtures|SourceProblems' -update` rewrites the example answers after a deliberate change to the API. `TIDE_PERF=2000 TIDE_PERF_DAYS=30 go test ./internal/api -run Performance -v` measures ingestion and query times on synthetic traffic of 2,000 requests a day.
 
 ## Deployment
 
