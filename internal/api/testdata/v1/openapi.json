@@ -1,6 +1,55 @@
 {
   "components": {
     "schemas": {
+      "AIReferral": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "operator": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service",
+          "name",
+          "operator",
+          "sessions"
+        ],
+        "type": "object"
+      },
+      "AIServiceEntry": {
+        "properties": {
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operator": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "operator",
+          "hosts"
+        ],
+        "type": "object"
+      },
       "APIStats": {
         "properties": {
           "errors_5xx": {
@@ -67,15 +116,309 @@
         ],
         "type": "object"
       },
-      "Audience": {
+      "AgentBucket": {
         "properties": {
-          "browsers": {
+          "ai_requests": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed_verification": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requests": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "requests",
+          "ai_requests",
+          "failed_verification"
+        ],
+        "type": "object"
+      },
+      "AgentCount": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operator": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requests": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "operator",
+          "category",
+          "requests"
+        ],
+        "type": "object"
+      },
+      "AgentDetail": {
+        "properties": {
+          "edge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Edge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projects": {
             "items": {
               "$ref": "#/components/schemas/NamedCount"
             },
             "type": "array"
           },
-          "client_classes": {
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/AgentStats"
+          },
+          "status_classes": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "top_paths": {
+            "items": {
+              "$ref": "#/components/schemas/RouteStats"
+            },
+            "type": "array"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/AgentBucket"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "stats",
+          "top_paths",
+          "status_classes",
+          "projects",
+          "trend",
+          "edge",
+          "recent"
+        ],
+        "type": "object"
+      },
+      "AgentStats": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/CatalogAgent"
+          },
+          "edge_estimated_requests": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "html_pages": {
+            "type": "integer"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "response_bytes": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "responses_4xx": {
+            "type": "integer"
+          },
+          "responses_5xx": {
+            "type": "integer"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/VerificationCounts"
+          },
+          "visitors": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent",
+          "requests",
+          "html_pages",
+          "responses_4xx",
+          "responses_5xx",
+          "response_bytes",
+          "visitors",
+          "projects",
+          "first_seen",
+          "last_seen",
+          "verification",
+          "edge_estimated_requests"
+        ],
+        "type": "object"
+      },
+      "Agents": {
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentStats"
+            },
+            "type": "array"
+          },
+          "ai_requests": {
+            "type": "integer"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryStats"
+            },
+            "type": "array"
+          },
+          "edge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Edge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operators": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "response_bytes": {
+            "$ref": "#/components/schemas/Bytes"
+          },
+          "status_classes": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "top_paths": {
+            "items": {
+              "$ref": "#/components/schemas/RouteStats"
+            },
+            "type": "array"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/AgentBucket"
+            },
+            "type": "array"
+          },
+          "unidentified": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/VerificationCounts"
+          }
+        },
+        "required": [
+          "requests",
+          "ai_requests",
+          "verification",
+          "categories",
+          "operators",
+          "agents",
+          "unidentified",
+          "status_classes",
+          "projects",
+          "top_paths",
+          "response_bytes",
+          "trend",
+          "edge"
+        ],
+        "type": "object"
+      },
+      "Audience": {
+        "properties": {
+          "browsers": {
             "items": {
               "$ref": "#/components/schemas/NamedCount"
             },
@@ -95,7 +438,6 @@
           }
         },
         "required": [
-          "client_classes",
           "browsers",
           "operating_systems",
           "countries"
@@ -139,8 +481,167 @@
         ],
         "type": "object"
       },
+      "AutomatedBrief": {
+        "properties": {
+          "agents": {
+            "type": "integer"
+          },
+          "ai_requests": {
+            "type": "integer"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "failed_verification_requests": {
+            "type": "integer"
+          },
+          "requests": {
+            "$ref": "#/components/schemas/Change"
+          },
+          "share_of_requests": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "top_agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentCount"
+            },
+            "type": "array"
+          },
+          "unidentified_requests": {
+            "type": "integer"
+          },
+          "verified_requests": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requests",
+          "share_of_requests",
+          "ai_requests",
+          "agents",
+          "verified_requests",
+          "failed_verification_requests",
+          "unidentified_requests",
+          "top_agents",
+          "categories"
+        ],
+        "type": "object"
+      },
+      "Backfill": {
+        "properties": {
+          "completed_at": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "running",
+              "complete"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "from",
+          "to",
+          "position",
+          "progress",
+          "completed_at"
+        ],
+        "type": "object"
+      },
+      "BasisCounts": {
+        "properties": {
+          "historical": {
+            "type": "integer"
+          },
+          "none": {
+            "type": "integer"
+          },
+          "user_agent": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_agent",
+          "historical",
+          "none"
+        ],
+        "type": "object"
+      },
       "Bucket": {
         "properties": {
+          "automated_requests": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "page_views": {
             "oneOf": [
               {
@@ -209,6 +710,7 @@
         "required": [
           "start",
           "requests",
+          "automated_requests",
           "page_views",
           "visitors",
           "sessions_started",
@@ -219,19 +721,6 @@
       },
       "Bytes": {
         "properties": {
-          "edge_observed": {
-            "oneOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "edge_samples": {
-            "type": "integer"
-          },
           "origin_observed": {
             "oneOf": [
               {
@@ -248,9 +737,133 @@
         },
         "required": [
           "origin_observed",
-          "origin_samples",
-          "edge_observed",
-          "edge_samples"
+          "origin_samples"
+        ],
+        "type": "object"
+      },
+      "Catalog": {
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogAgent"
+            },
+            "type": "array"
+          },
+          "ai_services": {
+            "items": {
+              "$ref": "#/components/schemas/AIServiceEntry"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryEntry"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "verification_lists": {
+            "items": {
+              "$ref": "#/components/schemas/VerificationSet"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "agents",
+          "ai_services",
+          "categories",
+          "verification_lists",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "CatalogAgent": {
+        "properties": {
+          "ai": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operator": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "verifiable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "operator",
+          "category",
+          "purpose",
+          "ai",
+          "verifiable"
+        ],
+        "type": "object"
+      },
+      "CategoryEntry": {
+        "properties": {
+          "ai": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ai",
+          "description"
+        ],
+        "type": "object"
+      },
+      "CategoryStats": {
+        "properties": {
+          "agents": {
+            "type": "integer"
+          },
+          "ai": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "ai",
+          "requests",
+          "agents"
         ],
         "type": "object"
       },
@@ -287,19 +900,32 @@
         ],
         "type": "object"
       },
+      "ClassCounts": {
+        "properties": {
+          "automated": {
+            "type": "integer"
+          },
+          "browser": {
+            "type": "integer"
+          },
+          "other": {
+            "type": "integer"
+          },
+          "unknown": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "browser",
+          "automated",
+          "other",
+          "unknown"
+        ],
+        "type": "object"
+      },
       "Client": {
         "properties": {
           "browser": {
-            "oneOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "class": {
             "oneOf": [
               {
                 "type": "string"
@@ -328,10 +954,20 @@
                 "type": "null"
               }
             ]
+          },
+          "traffic_class": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
-          "class",
+          "traffic_class",
           "browser",
           "os",
           "country"
@@ -441,6 +1077,228 @@
         ],
         "type": "object"
       },
+      "Edge": {
+        "properties": {
+          "agent_categories": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "ai_requests": {
+            "type": "integer"
+          },
+          "cache_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "estimated_bytes": {
+            "type": "integer"
+          },
+          "estimated_requests": {
+            "type": "integer"
+          },
+          "excluded_requests": {
+            "type": "integer"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "mean_sample_interval": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "served_from_cache": {
+            "type": "integer"
+          },
+          "status_classes": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "top_paths": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "traffic_classes": {
+            "$ref": "#/components/schemas/ClassCounts"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeBucket"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "estimated_requests",
+          "estimated_bytes",
+          "served_from_cache",
+          "excluded_requests",
+          "traffic_classes",
+          "ai_requests",
+          "mean_sample_interval",
+          "cache_statuses",
+          "status_classes",
+          "agents",
+          "agent_categories",
+          "hosts",
+          "projects",
+          "top_paths",
+          "trend"
+        ],
+        "type": "object"
+      },
+      "EdgeBrief": {
+        "properties": {
+          "ai_requests": {
+            "type": "integer"
+          },
+          "automated_requests": {
+            "type": "integer"
+          },
+          "estimated_bytes": {
+            "type": "integer"
+          },
+          "estimated_requests": {
+            "type": "integer"
+          },
+          "served_from_cache": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "estimated_requests",
+          "served_from_cache",
+          "automated_requests",
+          "ai_requests",
+          "estimated_bytes"
+        ],
+        "type": "object"
+      },
+      "EdgeBucket": {
+        "properties": {
+          "automated_requests": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimated_requests": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "served_from_cache": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "estimated_requests",
+          "automated_requests",
+          "served_from_cache"
+        ],
+        "type": "object"
+      },
+      "Engagement": {
+        "properties": {
+          "median_session_duration_s": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "page_views": {
+            "$ref": "#/components/schemas/Change"
+          },
+          "page_views_per_session": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sessions_started": {
+            "$ref": "#/components/schemas/Change"
+          },
+          "single_page_session_ratio": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visitors": {
+            "$ref": "#/components/schemas/VisitorCount"
+          }
+        },
+        "required": [
+          "page_views",
+          "visitors",
+          "sessions_started",
+          "page_views_per_session",
+          "single_page_session_ratio",
+          "median_session_duration_s"
+        ],
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "error": {
@@ -504,20 +1362,13 @@
           "background": {
             "type": "boolean"
           },
+          "client": {
+            "$ref": "#/components/schemas/EventClient"
+          },
           "content_type": {
             "oneOf": [
               {
                 "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "edge_status": {
-            "oneOf": [
-              {
-                "type": "integer"
               },
               {
                 "type": "null"
@@ -557,9 +1408,6 @@
           "id": {
             "type": "string"
           },
-          "ip_conflict": {
-            "type": "boolean"
-          },
           "ip_trust": {
             "type": "string"
           },
@@ -568,9 +1416,6 @@
           },
           "meaningful": {
             "type": "boolean"
-          },
-          "merge_state": {
-            "type": "string"
           },
           "method": {
             "oneOf": [
@@ -583,16 +1428,6 @@
             ]
           },
           "origin_duration_ms": {
-            "oneOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "origin_status": {
             "oneOf": [
               {
                 "type": "integer"
@@ -636,6 +1471,16 @@
             ]
           },
           "referrer": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "referrer_ai_service": {
             "oneOf": [
               {
                 "type": "string"
@@ -781,8 +1626,6 @@
           "path",
           "route",
           "status",
-          "origin_status",
-          "edge_status",
           "origin_duration_ms",
           "content_type",
           "page_view",
@@ -792,14 +1635,14 @@
           "static",
           "excluded",
           "referrer",
+          "referrer_ai_service",
           "referrer_evidence",
           "sampled",
           "sample_interval",
           "security_action",
           "auth_allowed",
-          "merge_state",
+          "client",
           "ip_trust",
-          "ip_conflict",
           "visitor_id",
           "visitor_label",
           "session_id",
@@ -807,6 +1650,103 @@
           "attributes",
           "sources",
           "refs"
+        ],
+        "type": "object"
+      },
+      "EventClient": {
+        "properties": {
+          "agent": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent_category": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent_token": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "basis": {
+            "enum": [
+              "user_agent",
+              "historical",
+              "none"
+            ],
+            "type": "string"
+          },
+          "browser": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "os": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "traffic_class": {
+            "enum": [
+              "browser",
+              "automated",
+              "other",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "verification": {
+            "oneOf": [
+              {
+                "enum": [
+                  "verified",
+                  "failed",
+                  "unverified"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "traffic_class",
+          "basis",
+          "browser",
+          "os",
+          "agent",
+          "agent_category",
+          "agent_token",
+          "verification"
         ],
         "type": "object"
       },
@@ -1115,11 +2055,30 @@
       },
       "Overview": {
         "properties": {
+          "ai_referrals": {
+            "items": {
+              "$ref": "#/components/schemas/AIReferral"
+            },
+            "type": "array"
+          },
           "auth_decisions": {
             "type": "integer"
           },
-          "page_views": {
-            "$ref": "#/components/schemas/Change"
+          "automated": {
+            "$ref": "#/components/schemas/AutomatedBrief"
+          },
+          "edge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EdgeBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engagement": {
+            "$ref": "#/components/schemas/Engagement"
           },
           "requests": {
             "$ref": "#/components/schemas/Change"
@@ -1139,9 +2098,6 @@
           "security_events_sampled": {
             "type": "integer"
           },
-          "sessions_started": {
-            "$ref": "#/components/schemas/Change"
-          },
           "top_projects": {
             "items": {
               "$ref": "#/components/schemas/ProjectStats"
@@ -1154,21 +2110,23 @@
             },
             "type": "array"
           },
+          "traffic_classes": {
+            "$ref": "#/components/schemas/ClassCounts"
+          },
           "trend": {
             "items": {
               "$ref": "#/components/schemas/Bucket"
             },
             "type": "array"
-          },
-          "visitors": {
-            "$ref": "#/components/schemas/VisitorCount"
           }
         },
         "required": [
           "requests",
-          "page_views",
-          "visitors",
-          "sessions_started",
+          "traffic_classes",
+          "engagement",
+          "automated",
+          "ai_referrals",
+          "edge",
           "requests_without_visitor",
           "requests_excluded",
           "responses_5xx",
@@ -1294,6 +2252,9 @@
       },
       "ProjectStats": {
         "properties": {
+          "automated_requests": {
+            "type": "integer"
+          },
           "id": {
             "type": "string"
           },
@@ -1320,6 +2281,7 @@
           "id",
           "name",
           "requests",
+          "automated_requests",
           "page_views",
           "visitors",
           "sessions_started",
@@ -1426,6 +2388,12 @@
       },
       "Referrals": {
         "properties": {
+          "ai_referrals": {
+            "items": {
+              "$ref": "#/components/schemas/AIReferral"
+            },
+            "type": "array"
+          },
           "direct_or_unknown_sessions": {
             "type": "integer"
           },
@@ -1449,6 +2417,7 @@
           }
         },
         "required": [
+          "ai_referrals",
           "external_referrers",
           "internal_referrers",
           "direct_or_unknown_sessions",
@@ -1590,6 +2559,16 @@
       },
       "SessionSummary": {
         "properties": {
+          "agent": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ended_at": {
             "format": "date-time",
             "type": "string"
@@ -1628,11 +2607,30 @@
               }
             ]
           },
+          "referrer_ai_service": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "returning": {
             "type": "boolean"
           },
           "started_at": {
             "format": "date-time",
+            "type": "string"
+          },
+          "traffic_class": {
+            "enum": [
+              "browser",
+              "automated",
+              "other",
+              "unknown"
+            ],
             "type": "string"
           },
           "visitor_id": {
@@ -1655,7 +2653,10 @@
           "entry",
           "exit",
           "referrer",
-          "projects"
+          "referrer_ai_service",
+          "projects",
+          "traffic_class",
+          "agent"
         ],
         "type": "object"
       },
@@ -1767,9 +2768,21 @@
               "full_within_scope",
               "observed",
               "sampled",
+              "estimated",
               "disabled"
             ],
             "type": "string"
+          },
+          "caught_up_at": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last_success_at": {
             "oneOf": [
@@ -1805,6 +2818,7 @@
           "state": {
             "enum": [
               "ok",
+              "behind",
               "degraded",
               "stale",
               "unknown",
@@ -1819,53 +2833,61 @@
           "capability",
           "state",
           "last_success_at",
+          "caught_up_at",
           "newest_event_at"
-        ],
-        "type": "object"
-      },
-      "SourceSplit": {
-        "properties": {
-          "ambiguous_unmerged": {
-            "type": "integer"
-          },
-          "edge_and_origin": {
-            "type": "integer"
-          },
-          "edge_only": {
-            "type": "integer"
-          },
-          "legacy_lines": {
-            "type": "integer"
-          },
-          "origin_only": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "origin_only",
-          "edge_only",
-          "edge_and_origin",
-          "ambiguous_unmerged",
-          "legacy_lines"
         ],
         "type": "object"
       },
       "SourceStatus": {
         "properties": {
+          "backfill": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Backfill"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capability": {
             "enum": [
               "full_within_scope",
               "observed",
               "sampled",
+              "estimated",
+              "backfill",
+              "reference",
               "disabled"
             ],
             "type": "string"
+          },
+          "caught_up_at": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "consecutive_failures": {
             "type": "integer"
           },
           "coverage": {
             "type": "string"
+          },
+          "delay_seconds": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "durable": {
             "$ref": "#/components/schemas/DurableCounters"
@@ -1874,16 +2896,6 @@
             "oneOf": [
               {
                 "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "lag_seconds": {
-            "oneOf": [
-              {
-                "type": "number"
               },
               {
                 "type": "null"
@@ -1953,10 +2965,31 @@
           "partition": {
             "type": "string"
           },
+          "position_at": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "runtime": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seconds_since_newest_event": {
+            "oneOf": [
+              {
+                "type": "number"
               },
               {
                 "type": "null"
@@ -1969,6 +3002,7 @@
           "state": {
             "enum": [
               "ok",
+              "behind",
               "degraded",
               "stale",
               "unknown",
@@ -1996,6 +3030,10 @@
           "epoch",
           "coverage",
           "window_end",
+          "position_at",
+          "caught_up_at",
+          "delay_seconds",
+          "backfill",
           "last_success_at",
           "last_attempt_at",
           "last_error_at",
@@ -2003,7 +3041,7 @@
           "consecutive_failures",
           "last_batch_ms",
           "newest_event_at",
-          "lag_seconds",
+          "seconds_since_newest_event",
           "durable",
           "runtime"
         ],
@@ -2276,8 +3314,18 @@
             },
             "type": "array"
           },
-          "by_source": {
-            "$ref": "#/components/schemas/SourceSplit"
+          "classification_basis": {
+            "$ref": "#/components/schemas/BasisCounts"
+          },
+          "edge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Edge"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "methods": {
             "items": {
@@ -2302,17 +3350,22 @@
               "$ref": "#/components/schemas/RouteStats"
             },
             "type": "array"
+          },
+          "traffic_classes": {
+            "$ref": "#/components/schemas/ClassCounts"
           }
         },
         "required": [
           "buckets",
           "methods",
           "status_classes",
-          "by_source",
+          "traffic_classes",
+          "classification_basis",
           "origin_latency_ms",
           "response_bytes",
           "audience",
-          "top_routes"
+          "top_routes",
+          "edge"
         ],
         "type": "object"
       },
@@ -2337,8 +3390,90 @@
         ],
         "type": "object"
       },
+      "VerificationCounts": {
+        "properties": {
+          "failed": {
+            "type": "integer"
+          },
+          "unidentified": {
+            "type": "integer"
+          },
+          "unverified": {
+            "type": "integer"
+          },
+          "verified": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "verified",
+          "failed",
+          "unverified",
+          "unidentified"
+        ],
+        "type": "object"
+      },
+      "VerificationSet": {
+        "properties": {
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_error": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_success_at": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operator": {
+            "type": "string"
+          },
+          "prefixes": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "operator",
+          "url",
+          "agents",
+          "prefixes",
+          "last_success_at",
+          "last_error"
+        ],
+        "type": "object"
+      },
       "Visitor": {
         "properties": {
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "client": {
             "$ref": "#/components/schemas/Client"
           },
@@ -2371,6 +3506,12 @@
           "sessions": {
             "type": "integer"
           },
+          "traffic_classes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "window": {
             "type": "integer"
           },
@@ -2390,6 +3531,8 @@
           "page_views",
           "sessions",
           "projects",
+          "traffic_classes",
+          "agents",
           "client"
         ],
         "type": "object"
@@ -2421,6 +3564,12 @@
           "addresses": {
             "items": {
               "$ref": "#/components/schemas/Address"
+            },
+            "type": "array"
+          },
+          "agents": {
+            "items": {
+              "type": "string"
             },
             "type": "array"
           },
@@ -2465,6 +3614,12 @@
           "sessions": {
             "type": "integer"
           },
+          "traffic_classes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "window": {
             "type": "integer"
           },
@@ -2484,6 +3639,8 @@
           "page_views",
           "sessions",
           "projects",
+          "traffic_classes",
+          "agents",
           "client",
           "addresses",
           "recent_sessions",
@@ -2525,9 +3682,9 @@
     }
   },
   "info": {
-    "description": "Private, read-only analytics on the spark network. Ranges are half-open UTC [from, to). Null means unknown; zero means observed as none. Visitors are client addresses per 90-day window, not people.",
+    "description": "Private, read-only analytics on the spark network. Ranges are half-open UTC [from, to). Null means unknown; zero means observed as none. Visitors are client addresses per 90-day window, not people. Requests count every client; page views, visitors and sessions count browser-like traffic, whose client doesn't declare automation. Edge figures are Cloudflare's sampled estimates, never added to origin counts.",
     "title": "Tide API",
-    "version": "1"
+    "version": "2"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2575,6 +3732,511 @@
         },
         "security": [],
         "summary": "Database, schema and read readiness, without a token; sources don't affect it"
+      }
+    },
+    "/v1/agents": {
+      "get": {
+        "parameters": [
+          {
+            "description": "RFC 3339 start, inclusive; defaults to to minus the endpoint's default range",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 3339 end, exclusive; defaults to now",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "stable project ID or alias",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "host name",
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "agent category from /v1/catalog, or ai for ai_crawler, ai_search and ai_assistant",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ai",
+                "ai_crawler",
+                "ai_search",
+                "ai_assistant",
+                "search_engine",
+                "seo",
+                "social_preview",
+                "monitoring",
+                "archiver",
+                "security_scanner",
+                "feed_reader",
+                "http_client",
+                "headless_browser",
+                "other_bot"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "verified, failed or unverified: what the agent's address said about its declared identity",
+            "in": "query",
+            "name": "verification",
+            "required": false,
+            "schema": {
+              "enum": [
+                "verified",
+                "failed",
+                "unverified"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "hour (ranges up to 31 days), day or month",
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "enum": [
+                "hour",
+                "day",
+                "month"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "coverage": {
+                      "$ref": "#/components/schemas/Coverage"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Agents"
+                    },
+                    "generated_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "range": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Range"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "schema_version": {
+                      "const": 2,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "schema_version",
+                    "data",
+                    "range",
+                    "coverage",
+                    "generated_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK; Cache-Control: no-store"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "invalid_parameter, unknown_parameter, invalid_range or invalid_cursor"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: no token, or not a consumer's"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "forbidden: the consumer lacks the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "rate_limited: too many queries at once; Retry-After: 1"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unavailable or timeout: the database couldn't answer"
+          }
+        },
+        "summary": "Automated traffic by category, operator and agent: verification, statuses, projects, paths, bytes, trend and the edge's estimate",
+        "x-default-range": "168h0m0s",
+        "x-scope": "analytics:read"
+      }
+    },
+    "/v1/agents/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "description": "RFC 3339 start, inclusive; defaults to to minus the endpoint's default range",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 3339 end, exclusive; defaults to now",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "stable project ID or alias",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "host name",
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "verified, failed or unverified: what the agent's address said about its declared identity",
+            "in": "query",
+            "name": "verification",
+            "required": false,
+            "schema": {
+              "enum": [
+                "verified",
+                "failed",
+                "unverified"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "hour (ranges up to 31 days), day or month",
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "enum": [
+                "hour",
+                "day",
+                "month"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "coverage": {
+                      "$ref": "#/components/schemas/Coverage"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AgentDetail"
+                    },
+                    "generated_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "range": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Range"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "schema_version": {
+                      "const": 2,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "schema_version",
+                    "data",
+                    "range",
+                    "coverage",
+                    "generated_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK; Cache-Control: no-store"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "invalid_parameter, unknown_parameter, invalid_range or invalid_cursor"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: no token, or not a consumer's"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "forbidden: the consumer lacks the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "rate_limited: too many queries at once; Retry-After: 1"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unavailable or timeout: the database couldn't answer"
+          }
+        },
+        "summary": "One agent's requests: paths, projects, statuses, trend, edge estimate and recent requests",
+        "x-default-range": "168h0m0s",
+        "x-scope": "analytics:read"
+      }
+    },
+    "/v1/catalog": {
+      "get": {
+        "parameters": null,
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "coverage": {
+                      "$ref": "#/components/schemas/Coverage"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Catalog"
+                    },
+                    "generated_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "range": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Range"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "schema_version": {
+                      "const": 2,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "schema_version",
+                    "data",
+                    "range",
+                    "coverage",
+                    "generated_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK; Cache-Control: no-store"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "invalid_parameter, unknown_parameter, invalid_range or invalid_cursor"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: no token, or not a consumer's"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "forbidden: the consumer lacks the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "rate_limited: too many queries at once; Retry-After: 1"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unavailable or timeout: the database couldn't answer"
+          }
+        },
+        "summary": "The agents, AI referrers and categories Tide recognizes, and each verification list's state",
+        "x-scope": "analytics:read"
       }
     },
     "/v1/events": {
@@ -2628,7 +4290,7 @@
             }
           },
           {
-            "description": "blackbox, cloudflare_access, cloudflare_security or cloudflare_logpush",
+            "description": "blackbox, cloudflare_access or cloudflare_security",
             "in": "query",
             "name": "source",
             "required": false,
@@ -2651,6 +4313,70 @@
             "name": "action",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "traffic class: browser, automated, other, unknown, or browser_like for all but automated",
+            "in": "query",
+            "name": "traffic",
+            "required": false,
+            "schema": {
+              "enum": [
+                "browser",
+                "automated",
+                "other",
+                "unknown",
+                "browser_like"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "agent ID from /v1/catalog",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "agent category from /v1/catalog, or ai for ai_crawler, ai_search and ai_assistant",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ai",
+                "ai_crawler",
+                "ai_search",
+                "ai_assistant",
+                "search_engine",
+                "seo",
+                "social_preview",
+                "monitoring",
+                "archiver",
+                "security_scanner",
+                "feed_reader",
+                "http_client",
+                "headless_browser",
+                "other_bot"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "verified, failed or unverified: what the agent's address said about its declared identity",
+            "in": "query",
+            "name": "verification",
+            "required": false,
+            "schema": {
+              "enum": [
+                "verified",
+                "failed",
+                "unverified"
+              ],
               "type": "string"
             }
           },
@@ -2748,7 +4474,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -2960,7 +4686,7 @@
             }
           },
           {
-            "description": "blackbox, cloudflare_access, cloudflare_security or cloudflare_logpush",
+            "description": "blackbox, cloudflare_access or cloudflare_security",
             "in": "query",
             "name": "source",
             "required": false,
@@ -3028,7 +4754,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -3106,7 +4832,7 @@
             "description": "unavailable or timeout: the database couldn't answer"
           }
         },
-        "summary": "Ecosystem cards with the previous period, top projects and referrers, and a trend",
+        "summary": "Requests by traffic class, browser-like engagement, automated traffic, AI referrals and edge estimates, with the previous period and a trend",
         "x-default-range": "168h0m0s",
         "x-scope": "analytics:read"
       }
@@ -3165,7 +4891,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -3321,7 +5047,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -3473,7 +5199,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -3551,7 +5277,7 @@
             "description": "unavailable or timeout: the database couldn't answer"
           }
         },
-        "summary": "External and internal referrers, landing pages and direct or unknown sessions",
+        "summary": "AI, external and internal referrers, landing pages and direct or unknown sessions, for browser-like traffic",
         "x-default-range": "168h0m0s",
         "x-scope": "analytics:read"
       }
@@ -3625,7 +5351,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -3750,6 +5476,31 @@
             }
           },
           {
+            "description": "traffic class: browser, automated, other, unknown, or browser_like for all but automated",
+            "in": "query",
+            "name": "traffic",
+            "required": false,
+            "schema": {
+              "enum": [
+                "browser",
+                "automated",
+                "other",
+                "unknown",
+                "browser_like"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "agent ID from /v1/catalog",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "description": "1 to 500, default 100",
             "in": "query",
             "name": "limit",
@@ -3797,7 +5548,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -3919,7 +5670,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -4034,7 +5785,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -4112,7 +5863,7 @@
             "description": "unavailable or timeout: the database couldn't answer"
           }
         },
-        "summary": "Each source partition: capability, state, position, durable and runtime counters, lag",
+        "summary": "Each source partition: capability, state, position, delay, backfill progress, durable and runtime counters",
         "x-scope": "status:read"
       }
     },
@@ -4146,7 +5897,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -4258,7 +6009,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -4391,7 +6142,7 @@
             }
           },
           {
-            "description": "blackbox, cloudflare_access, cloudflare_security or cloudflare_logpush",
+            "description": "blackbox, cloudflare_access or cloudflare_security",
             "in": "query",
             "name": "source",
             "required": false,
@@ -4414,6 +6165,70 @@
             "name": "action",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "traffic class: browser, automated, other, unknown, or browser_like for all but automated",
+            "in": "query",
+            "name": "traffic",
+            "required": false,
+            "schema": {
+              "enum": [
+                "browser",
+                "automated",
+                "other",
+                "unknown",
+                "browser_like"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "agent ID from /v1/catalog",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "agent category from /v1/catalog, or ai for ai_crawler, ai_search and ai_assistant",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ai",
+                "ai_crawler",
+                "ai_search",
+                "ai_assistant",
+                "search_engine",
+                "seo",
+                "social_preview",
+                "monitoring",
+                "archiver",
+                "security_scanner",
+                "feed_reader",
+                "http_client",
+                "headless_browser",
+                "other_bot"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "verified, failed or unverified: what the agent's address said about its declared identity",
+            "in": "query",
+            "name": "verification",
+            "required": false,
+            "schema": {
+              "enum": [
+                "verified",
+                "failed",
+                "unverified"
+              ],
               "type": "string"
             }
           },
@@ -4459,7 +6274,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -4537,7 +6352,7 @@
             "description": "unavailable or timeout: the database couldn't answer"
           }
         },
-        "summary": "Requests per bucket, methods, statuses, sides, origin latency, bytes, audience and routes",
+        "summary": "Requests per bucket, methods, statuses, traffic classes, origin latency, bytes, audience, routes and the edge's estimate",
         "x-default-range": "168h0m0s",
         "x-scope": "analytics:read"
       }
@@ -4602,7 +6417,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -4680,7 +6495,7 @@
             "description": "unavailable or timeout: the database couldn't answer"
           }
         },
-        "summary": "Directed moves between projects and hosts, observed referrer versus inferred, and visitor overlap",
+        "summary": "Directed moves between projects and hosts in browser-like sessions, observed referrer versus inferred, and visitor overlap",
         "x-default-range": "168h0m0s",
         "x-scope": "analytics:read"
       }
@@ -4736,7 +6551,7 @@
             }
           },
           {
-            "description": "blackbox, cloudflare_access, cloudflare_security or cloudflare_logpush",
+            "description": "blackbox, cloudflare_access or cloudflare_security",
             "in": "query",
             "name": "source",
             "required": false,
@@ -4759,6 +6574,70 @@
             "name": "action",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "traffic class: browser, automated, other, unknown, or browser_like for all but automated",
+            "in": "query",
+            "name": "traffic",
+            "required": false,
+            "schema": {
+              "enum": [
+                "browser",
+                "automated",
+                "other",
+                "unknown",
+                "browser_like"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "agent ID from /v1/catalog",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "agent category from /v1/catalog, or ai for ai_crawler, ai_search and ai_assistant",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ai",
+                "ai_crawler",
+                "ai_search",
+                "ai_assistant",
+                "search_engine",
+                "seo",
+                "social_preview",
+                "monitoring",
+                "archiver",
+                "security_scanner",
+                "feed_reader",
+                "http_client",
+                "headless_browser",
+                "other_bot"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "verified, failed or unverified: what the agent's address said about its declared identity",
+            "in": "query",
+            "name": "verification",
+            "required": false,
+            "schema": {
+              "enum": [
+                "verified",
+                "failed",
+                "unverified"
+              ],
               "type": "string"
             }
           },
@@ -4810,7 +6689,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },
@@ -4932,7 +6811,7 @@
                       ]
                     },
                     "schema_version": {
-                      "const": 1,
+                      "const": 2,
                       "type": "integer"
                     }
                   },

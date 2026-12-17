@@ -1,0 +1,39 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "httpRequestsAdaptiveGroups": [
+            {
+              "count": 1200,
+              "avg": {"sampleInterval": 10},
+              "sum": {"edgeResponseBytes": 5400000},
+              "dimensions": {
+                "datetimeHour": "2026-03-02T12:00:00Z",
+                "clientRequestHTTPHost": "www.example.com",
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "edgeResponseStatus": 200,
+                "cacheStatus": "hit",
+                "clientRequestPath": "/"
+              }
+            },
+            {
+              "count": 37,
+              "avg": {"sampleInterval": 1},
+              "sum": {"edgeResponseBytes": 91000},
+              "dimensions": {
+                "datetimeHour": "2026-03-02T12:00:00Z",
+                "clientRequestHTTPHost": "www.example.com",
+                "userAgent": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)",
+                "edgeResponseStatus": 404,
+                "cacheStatus": "miss",
+                "clientRequestPath": "/missing"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

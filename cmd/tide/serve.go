@@ -24,6 +24,7 @@ import (
 	"github.com/lsariol/tide/internal/maintenance"
 	"github.com/lsariol/tide/internal/source/blackbox"
 	"github.com/lsariol/tide/internal/source/cloudflare"
+	"github.com/lsariol/tide/internal/source/ranges"
 	"github.com/lsariol/tide/internal/store"
 )
 
@@ -64,7 +65,7 @@ func runServe(args []string) int {
 	engine := &analytics.Engine{Now: time.Now, Sources: infos}
 	var ready atomic.Pointer[store.Store]
 	srv, err := api.New(api.Options{
-		Engine: engine, Health: reg, Storage: cfg.Storage, Version: env.Version, Getenv: os.Getenv, Log: log,
+		Engine: engine, Health: reg, Storage: cfg.Storage, Version: env.Version, Verify: cfg.Agents.Verify, Getenv: os.Getenv, Log: log,
 		Ready: func(ctx context.Context) error {
 			st := ready.Load()
 			if st == nil {
@@ -202,38 +203,60 @@ func chooseSources(env config.Env, cfg *config.File, reg *health.Registry, log *
 		src.Blackbox = blackbox.New(env.BlackboxURL, env.BlackboxToken)
 		infos = append(infos, analytics.SourceInfo{Source: domain.SourceBlackbox, Partition: "feed", Capability: "full_within_scope",
 			PollInterval: cfg.Blackbox.PollInterval, Note: "origin requests and events the services log, within Blackbox's retention"})
+		if cfg.Blackbox.History {
+			infos = append(infos, analytics.SourceInfo{Source: domain.SourceBlackbox, Partition: "history", Capability: analytics.CapabilityBackfill,
+				PollInterval: cfg.Blackbox.PollInterval, Auxiliary: true, Note: "re-reads Blackbox's history once to fill in client details older records lack"})
+		}
 	}
-	a := cfg.Cloudflare.Access
+	if cfg.Agents.Verify {
+		src.Ranges = ranges.New()
+		for _, l := range domain.RangeLists {
+			infos = append(infos, analytics.SourceInfo{Source: ingest.SourceVerification, Partition: l.ID, Capability: analytics.CapabilityReference,
+				PollInterval: cfg.Agents.RefreshInterval, Auxiliary: true, Note: "published addresses of " + l.Operator})
+		}
+	} else {
+		reg.Update(ingest.VerificationWorker, func(s *health.Source) {
+			s.Enabled, s.State, s.DisabledReason = false, "disabled", "agents.verify is false"
+		})
+		for _, l := range domain.RangeLists {
+			infos = append(infos, analytics.SourceInfo{Source: ingest.SourceVerification, Partition: l.ID, Capability: "disabled",
+				Auxiliary: true, Note: "agents.verify is false: agents stay unverified"})
+		}
+	}
+	cf := cfg.Cloudflare
 	switch {
-	case !a.Enabled:
-		off(domain.SourceAccess, domain.SourceAccess, "account", "off until verified with tide probe")
+	case !cf.Access.Enabled:
+		off(domain.SourceAccess, domain.SourceAccess, "account", "off until enabled in the settings")
 	case env.CloudflareAccessToken == "":
 		noToken(domain.SourceAccess, domain.SourceAccess, "account", config.KeyCFAccessToken)
 	default:
-		src.Access = cloudflare.New(cfg.Cloudflare.APIBase, env.CloudflareAccessToken)
+		src.Access = cloudflare.New(cf.APIBase, env.CloudflareAccessToken)
 		infos = append(infos, analytics.SourceInfo{Source: domain.SourceAccess, Partition: "account", Capability: "observed",
-			PollInterval: a.PollInterval, Note: "authentication decisions, not every request"})
+			PollInterval: cf.Access.PollInterval, Note: "authentication decisions, not every request"})
 	}
-	sec := cfg.Cloudflare.Security
-	switch {
-	case !sec.Enabled:
-		off(domain.SourceSecurity, domain.SourceSecurity, "zones", "off until verified with tide probe")
-	case env.CloudflareAnalyticsToken == "":
-		noToken(domain.SourceSecurity, domain.SourceSecurity, "zones", config.KeyCFAnalyticToken)
-	default:
-		src.Security = cloudflare.New(cfg.Cloudflare.APIBase, env.CloudflareAnalyticsToken)
-		for _, z := range sec.Zones {
-			infos = append(infos, analytics.SourceInfo{Source: domain.SourceSecurity, Partition: z.Tag, Capability: "sampled",
-				PollInterval: sec.PollInterval, Note: "adaptive samples: not complete counts"})
+	zoned := func(source string, enabled bool, poll time.Duration, capability, note string) *cloudflare.API {
+		switch {
+		case !enabled:
+			off(source, source, "zones", "off until enabled in the settings")
+		case env.CloudflareAnalyticsToken == "":
+			noToken(source, source, "zones", config.KeyCFAnalyticToken)
+		default:
+			for _, z := range cf.Zones {
+				infos = append(infos, analytics.SourceInfo{Source: source, Partition: z.Tag, Capability: capability, PollInterval: poll, Note: note})
+			}
+			return cloudflare.New(cf.APIBase, env.CloudflareAnalyticsToken)
 		}
+		return nil
 	}
-	off(domain.SourceLogpush, domain.SourceLogpush, "zones", "not approved: usage-billed with no proven cap; no receiver exists")
+	src.Security = zoned(domain.SourceSecurity, cf.Security.Enabled, cf.Security.PollInterval, "sampled", "adaptive samples: not complete counts")
+	src.Edge = zoned(domain.SourceEdge, cf.Edge.Enabled, cf.Edge.PollInterval, "estimated",
+		"every request Cloudflare served, estimated from samples; kept apart from origin counts")
 	return src, infos
 }
 
 // leaseLoop becomes the ingestion instance when it can, and stops ingesting the moment the lease is lost.
 func leaseLoop(ctx context.Context, env config.Env, cfg *config.File, st *store.Store, reg *health.Registry, src ingest.Sources, log *slog.Logger) {
-	if src.Blackbox == nil && src.Access == nil && src.Security == nil {
+	if src.Blackbox == nil && src.Access == nil && src.Security == nil && src.Edge == nil {
 		reg.SetLeader(false, "no source is enabled")
 		log.Warn("no source is enabled; serving stored data only", "component", "ingest")
 		<-ctx.Done()

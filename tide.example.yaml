@@ -31,6 +31,9 @@ blackbox:
   gap_overlap: 24h
   retry_min: 1s
   retry_max: 1m
+  # Read the feed once from its oldest line, to classify requests stored before this Tide
+  # by the User-Agent they carried. Lines Blackbox no longer has keep their earlier class.
+  history: true
   # Hand-written request lines (component=http, msg=request) accepted per compose project.
   # Their addresses are unverified unless ip_trust says otherwise. Example:
   legacy:
@@ -71,14 +74,21 @@ classification:
 events:
   attributes: [operation, outcome, duration_ms]
 
-# Edge and origin observations are one request with the same Ray ID, method, path and
-# host (or project), within this tolerance.
-merge:
-  tolerance: 30s
+# Automated clients name themselves in their User-Agent, and anyone can copy that name. With
+# verify on, Tide fetches the address lists that OpenAI, Anthropic, Google, Microsoft, Apple,
+# Perplexity, DuckDuckGo and Common Crawl publish for their agents, and marks each request from
+# a listed agent verified (its address is in the list) or failed (it isn't). Off, every
+# agent stays unverified and Tide makes no request outside the server for it.
+agents:
+  verify: true
+  refresh_interval: 24h
 
-# Every Cloudflare source is off until tide probe shows the token can read it.
+# Every Cloudflare source is off until enabled. Security and edge read the zones listed here,
+# with the analytics token, and share Cloudflare's GraphQL quota of 300 queries in 5 minutes.
 cloudflare:
   account_id: ""                # example: 0123456789abcdef0123456789abcdef
+  zones: []                     # example: [{tag: 0123456789abcdef0123456789abcdef, hosts: [www.example.com]}]
+  min_spacing: 1100ms           # the least time between two GraphQL queries
   access:
     enabled: false
     poll_interval: 60s
@@ -90,13 +100,18 @@ cloudflare:
     lookback: 168h
   security:
     enabled: false
-    zones: []                   # example: [{tag: 0123456789abcdef0123456789abcdef, hosts: [www.example.com]}]
     poll_interval: 2m
     window: 1h
     overlap: 10m
     lag: 2m
     limit: 1000
     lookback: 720h
-    min_spacing: 1100ms
-  logpush:
-    enabled: false              # refused: no receiver until a destination and a spending cap are approved
+  # Hourly request estimates from Cloudflare's sampled HTTP analytics, cached requests included.
+  # The first run reads back lookback; later runs read again the last overlap, as late data arrives.
+  edge:
+    enabled: false
+    poll_interval: 15m
+    window: 24h
+    overlap: 3h
+    limit: 10000
+    lookback: 696h

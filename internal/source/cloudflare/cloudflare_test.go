@@ -1,7 +1,6 @@
 package cloudflare
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -100,7 +99,7 @@ func TestErrors(t *testing.T) {
 			return errors.As(err, &rl) && rl.RetryAfter == time.Minute
 		}},
 		{"403", 403, nil, fixture(t, "access-forbidden.json"), func(err error) bool {
-			return Inaccessible(err) && strings.Contains(err.Error(), "10000 Authentication error") && strings.Contains(err.Error(), "tide probe")
+			return Inaccessible(err) && strings.Contains(err.Error(), "10000 Authentication error") && strings.Contains(err.Error(), "Cloudflare dashboard")
 		}},
 		{"500", 500, nil, []byte("upstream"), func(err error) bool { return !Inaccessible(err) && strings.Contains(err.Error(), "500") }},
 		{"200 success false", 200, nil, fixture(t, "access-forbidden.json"), func(err error) bool {
@@ -174,17 +173,45 @@ func TestSecurityEvents(t *testing.T) {
 	}
 }
 
-func TestParseLogpush(t *testing.T) {
-	sc := bufio.NewScanner(bytes.NewReader(fixture(t, "logpush-http-requests.ndjson")))
-	var ok, bad int
-	for sc.Scan() {
-		if _, err := ParseLogpushLine(sc.Bytes()); err != nil {
-			bad++
-		} else {
-			ok++
+func TestEdgeTraffic(t *testing.T) {
+	var body map[string]any
+	api := server(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &body)
+		_, _ = w.Write(fixture(t, "edge-groups.json"))
+	})
+	from := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
+	groups, err := api.EdgeTraffic(context.Background(), "zone-1", from, from.Add(time.Hour), 10000, true)
+	if err != nil || len(groups) != 2 {
+		t.Fatalf("%v %v", groups, err)
+	}
+	g := groups[1]
+	if !g.Hour.Equal(from) || g.Host != "www.example.com" || g.Status != 404 || g.CacheStatus != "miss" || g.Path != "/missing" ||
+		g.Count != 37 || g.Bytes != 91000 || g.SampleInterval != 1 || !strings.Contains(g.UserAgent, "GPTBot") {
+		t.Fatalf("group %+v", g)
+	}
+	vars := body["variables"].(map[string]any)
+	filter := vars["filter"].(map[string]any)
+	if vars["zoneTag"] != "zone-1" || filter["requestSource"] != "eyeball" || filter["datetime_geq"] != "2026-03-02T12:00:00Z" ||
+		filter["datetime_lt"] != "2026-03-02T13:00:00Z" || vars["limit"].(float64) != 10000 {
+		t.Fatalf("variables %v", vars)
+	}
+	q := body["query"].(string)
+	for _, f := range []string{"httpRequestsAdaptiveGroups", "count", "sampleInterval", "edgeResponseBytes", "datetimeHour",
+		"clientRequestHTTPHost", "userAgent", "edgeResponseStatus", "cacheStatus", "clientRequestPath"} {
+		if !strings.Contains(q, f) {
+			t.Errorf("query lacks %s", f)
 		}
 	}
-	if ok != 2 || bad != 2 {
-		t.Fatalf("%d parsed, %d refused", ok, bad)
+	for _, f := range []string{"clientRefererHost", "botDetectionIds", "clientIP", "clientRequestQuery"} {
+		if strings.Contains(q, f) {
+			t.Errorf("query asks for %s", f)
+		}
+	}
+	if _, err := api.EdgeTraffic(context.Background(), "zone-1", from, from.Add(time.Hour), 100, false); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(body["query"].(string), "clientRequestPath") {
+		t.Error("the query without paths still asks for them")
 	}
 }

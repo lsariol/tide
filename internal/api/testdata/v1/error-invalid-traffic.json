@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "invalid_parameter",
+      "message": "traffic must be browser, automated, other, unknown, browser_like"
+    }
+  },
+  "status": 400
+}

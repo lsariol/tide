@@ -23,6 +23,7 @@ import (
 	"github.com/lsariol/tide/internal/health"
 	"github.com/lsariol/tide/internal/ingest"
 	"github.com/lsariol/tide/internal/source/blackbox"
+	"github.com/lsariol/tide/internal/source/cloudflare"
 	"github.com/lsariol/tide/internal/store"
 	"github.com/lsariol/tide/internal/testdb"
 )
@@ -100,6 +101,22 @@ func TestPerformance(t *testing.T) {
 		batchTimes = append(batchTimes, time.Since(bt))
 	}
 	elapsed := time.Since(began)
+	// Cloudflare's hourly estimates for the same days, a day per batch, as the edge worker stores them.
+	eb := time.Now()
+	var edgeRows int64
+	for d := 0; d < days; d++ {
+		from := end.Add(-time.Duration(days-d) * 24 * time.Hour)
+		groups := syntheticEdge(from, perDay)
+		err := db.Store.InBatch(ctx, lease.Generation, func(tx pgx.Tx) error {
+			n, err := ingest.StoreEdge(ctx, tx, &cfg, proc.Rules, "zone-test", from, from.Add(24*time.Hour), groups)
+			edgeRows += n
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	edgeElapsed := time.Since(eb)
 	if _, err := db.Store.Write.Exec(ctx, `ANALYZE`); err != nil {
 		t.Fatal(err)
 	}
@@ -113,10 +130,14 @@ func TestPerformance(t *testing.T) {
 	t.Logf("database: %d events, %d sessions, %d visitors; grew %.1f MB, %.0f bytes per event, about %.1f MB per day at this load",
 		events, sessions, visitors, float64(sizeAfter-sizeBefore)/1e6, float64(sizeAfter-sizeBefore)/float64(events),
 		float64(sizeAfter-sizeBefore)/1e6/float64(days))
+	var edgeBytes int64
+	_ = db.Store.Write.QueryRow(ctx, `SELECT pg_total_relation_size('tide.edge_traffic')`).Scan(&edgeBytes)
+	t.Logf("edge: %d rows stored in %s, %.0f bytes per row with indexes", edgeRows, edgeElapsed.Round(time.Millisecond),
+		float64(edgeBytes)/float64(max(edgeRows, 1)))
 
 	reg := health.New(end)
 	now := func() time.Time { return end }
-	engine := &analytics.Engine{DB: db.Store.Read, Now: now, Sources: journeySources[:1]}
+	engine := &analytics.Engine{DB: db.Store.Read, Now: now, Sources: []analytics.SourceInfo{journeySources[0], journeySources[3]}}
 	srv, err := New(Options{Engine: engine, Health: reg, Storage: cfg.Storage, Now: now, Available: func() bool { return true },
 		Getenv: tokens(map[string]string{"SHARED_TIDE_VISTA_TOKEN": vistaToken})})
 	if err != nil {
@@ -128,7 +149,8 @@ func TestPerformance(t *testing.T) {
 		q := fmt.Sprintf("from=%s&to=%s", end.Add(-time.Duration(span)*24*time.Hour).Format(time.RFC3339), end.Format(time.RFC3339))
 		for _, path := range []string{"/v1/overview?" + q, "/v1/traffic?" + q, "/v1/projects?" + q, "/v1/visitors?" + q,
 			"/v1/sessions?" + q, "/v1/events?" + q, "/v1/referrals?" + q, "/v1/transitions?" + q, "/v1/security?" + q,
-			"/v1/projects/example-site?" + q, "/v1/sessions/" + sess} {
+			"/v1/projects/example-site?" + q, "/v1/agents?" + q, "/v1/agents/gptbot?" + q, "/v1/traffic?traffic=automated&" + q,
+			"/v1/sessions/" + sess} {
 			var ds []time.Duration
 			for i := 0; i < 20; i++ {
 				st := time.Now()
@@ -138,9 +160,24 @@ func TestPerformance(t *testing.T) {
 					t.Fatalf("%s: %d %s", path, w.Code, w.Body)
 				}
 			}
-			name, _, _ := strings.Cut(path, "?")
-			t.Logf("query %2dd %-28s p50 %7s p95 %7s", span, name, pct(ds, 50), pct(ds, 95))
+			name, rest, _ := strings.Cut(path, "?")
+			if f, _, ok := strings.Cut(rest, "&from="); ok {
+				name += "?" + f
+			}
+			t.Logf("query %2dd %-36s p50 %7s p95 %7s", span, name, pct(ds, 50), pct(ds, 95))
 		}
+	}
+	for _, span := range []int{7, 30} {
+		f := analytics.Filter{From: end.Add(-time.Duration(span) * 24 * time.Hour), To: end, Bucket: "day"}
+		var ds []time.Duration
+		for i := 0; i < 20; i++ {
+			st := time.Now()
+			if _, err := engine.Edge(ctx, f); err != nil {
+				t.Fatal(err)
+			}
+			ds = append(ds, time.Since(st))
+		}
+		t.Logf("query %2dd %-36s p50 %7s p95 %7s", span, "(edge section alone)", pct(ds, 50), pct(ds, 95))
 	}
 	close(stop)
 	// Ingestion and queries share the process, as in the service.
@@ -154,7 +191,37 @@ func pct(ds []time.Duration, p int) time.Duration {
 	return s[min(len(s)-1, len(s)*p/100)].Round(100 * time.Microsecond)
 }
 
-// synthetic is perDay canonical requests a day over days, as sessions of a few pages and assets.
+// perfAgents are the automated clients synthetic traffic includes, beside browsers.
+var perfAgents = []string{
+	"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)",
+	"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+	"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+	"curl/8.5.0",
+	"Mozilla/5.0 (compatible; ExampleBot/0.3; +https://bot.example.org)",
+}
+
+// syntheticEdge is a day of hourly edge groups: a few hundred an hour at the normal load.
+func syntheticEdge(from time.Time, perDay int) []cloudflare.EdgeGroup {
+	r := rand.New(rand.NewPCG(uint64(from.Unix()), 3))
+	hosts := []string{"personal.example.com", "www.example.com", "status.example.com"}
+	paths := []string{"/", "/about", "/docs", "/docs/install", "/blog", "/static/app.css", "/wp-login.php", "/robots.txt"}
+	uas := append([]string{"Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36"}, perfAgents...)
+	caches := []string{"hit", "miss", "dynamic", "none"}
+	per := max(perDay/10, 50)
+	var out []cloudflare.EdgeGroup
+	for h := 0; h < 24; h++ {
+		for i := 0; i < per; i++ {
+			out = append(out, cloudflare.EdgeGroup{Hour: from.Add(time.Duration(h) * time.Hour), Host: hosts[r.IntN(len(hosts))],
+				UserAgent: uas[r.IntN(len(uas))], Path: paths[r.IntN(len(paths))] + "?v=" + strconv.Itoa(r.IntN(3)),
+				Status: []int{200, 200, 200, 304, 404, 503}[r.IntN(6)], CacheStatus: caches[r.IntN(len(caches))],
+				Count: int64(1 + r.IntN(40)), Bytes: int64(r.IntN(500000)), SampleInterval: float64(1 + r.IntN(3))})
+		}
+	}
+	return out
+}
+
+// synthetic is perDay canonical requests a day over days, as sessions of a few pages and assets;
+// a quarter of the visits are automated clients, and some people arrive from an AI service.
 func synthetic(perDay, days int, end time.Time) []blackbox.Record {
 	r := rand.New(rand.NewPCG(1, 2))
 	sites := []struct{ project, host string }{
@@ -177,9 +244,18 @@ func synthetic(perDay, days int, end time.Time) []blackbox.Record {
 			t := dayStart.Add(time.Duration(r.Int64N(int64(24 * time.Hour))))
 			site := sites[r.IntN(len(sites))]
 			pages := 2 + r.IntN(7)
+			ua := "Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0"
+			automated := r.IntN(4) == 0
+			if automated {
+				ua = perfAgents[r.IntN(len(perfAgents))]
+			}
 			ref := ""
-			if r.IntN(3) == 0 {
+			switch {
+			case automated:
+			case r.IntN(3) == 0:
 				ref = "https://search.example.net/results"
+			case r.IntN(10) == 0:
+				ref = "https://chatgpt.com/"
 			}
 			for p := 0; p < pages && n < perDay; p++ {
 				if p > 0 && r.IntN(6) == 0 {
@@ -191,10 +267,13 @@ func synthetic(perDay, days int, end time.Time) []blackbox.Record {
 				for _, req := range []struct {
 					path, ct string
 				}{{path, "text/html; charset=utf-8"}, {"/static/app.css", "text/css"}} {
+					if automated && req.ct == "text/css" {
+						continue
+					}
 					id++
 					attrs := map[string]any{"schema_version": 1, "event": "http", "action": "request", "host": site.host, "method": "GET",
 						"path": req.path, "route": req.path, "status": 200, "duration_ms": 2 + r.IntN(40), "outcome": "ok", "content_type": req.ct,
-						"response_bytes": 1000 + r.IntN(50000), "user_agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0",
+						"response_bytes": 1000 + r.IntN(50000), "user_agent": ua,
 						"client_ip": ip.String(), "ray_id": fmt.Sprintf("%016x-AMS", id), "request_id": "req-" + strconv.FormatInt(id, 10)}
 					if ref != "" && req.ct != "text/css" {
 						attrs["referrer"] = ref

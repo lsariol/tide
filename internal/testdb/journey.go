@@ -16,12 +16,19 @@ import (
 
 // The journey's synthetic addresses, from the documentation ranges.
 const (
-	IPA     = "203.0.113.7"  // the two-site visitor
-	IPB     = "2001:db8::7"  // a second visitor, signed in through Access
-	IPC     = "192.0.2.44"   // a shared address: two browsers, one visitor
-	IPSonar = "192.0.2.200"  // the monitor
-	IPOwn   = "198.51.100.4" // an excluded address
+	IPA     = "203.0.113.7"   // the two-site visitor
+	IPB     = "2001:db8::7"   // a second visitor, signed in through Access
+	IPC     = "192.0.2.44"    // a shared address: two browsers, one visitor
+	IPSonar = "192.0.2.200"   // the monitor
+	IPOwn   = "198.51.100.4"  // an excluded address
+	IPGPT   = "192.0.2.10"    // GPTBot, inside OpenAI's list (JourneyRanges)
+	IPFake  = "203.0.113.99"  // claims to be GPTBot from outside the list
+	IPD     = "192.0.2.77"    // arrives from ChatGPT
+	IPBot   = "203.0.113.120" // a crawler the catalog doesn't know
 )
+
+// JourneyRanges is OpenAI's GPTBot list as the journey loads it.
+const JourneyRanges = "192.0.2.8/29"
 
 // JourneyKey is the visitor key every journey test uses, so IDs are stable.
 var JourneyKey = []byte("journey-test-key-0123456789abcdef0123456789")
@@ -56,6 +63,7 @@ projects:
     aliases: [legacy-web]
     hosts: [legacy.example.com]
 blackbox:
+  history: false
   legacy:
     - project: legacy-web
       host: legacy.example.com
@@ -66,6 +74,8 @@ exclusions:
 cloudflare:
   api_base: http://127.0.0.1
   account_id: acct-test
+  zones: [{tag: zone-test, hosts: [www.example.com]}]
+  min_spacing: 1ms
   access:
     enabled: true
     lookback: 4h
@@ -75,13 +85,14 @@ cloudflare:
     per_page: 1000
   security:
     enabled: true
-    zones: [{tag: zone-test, hosts: [www.example.com]}]
     lookback: 4h
     window: 1h
     overlap: 10m
     lag: 2m
     poll_interval: 1m
-    min_spacing: 1ms
+  edge:
+    enabled: true
+    lookback: 4h
 `
 
 const (
@@ -89,6 +100,10 @@ const (
 	chrome  = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 	safari  = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1"
 	android = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
+	gptbot  = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"
+	claude  = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)"
+	curl    = "curl/8.5.0"
+	newBot  = "Mozilla/5.0 (compatible; ExampleBot/0.3; +https://bot.example.org)"
 )
 
 // at is a time on the journey's day.
@@ -134,7 +149,7 @@ func JourneyFeed() [][]blackbox.Record {
 		b.request(at(12, 0, 0, 0), "personal-web", "personal.example.com", "GET", "/", 200, html, IPA, firefox, nil),
 		b.request(at(12, 0, 1, 0), "personal-web", "personal.example.com", "GET", "/static/site.css", 200, "text/css", IPA, firefox, nil),
 		b.request(at(12, 3, 0, 0), "personal-web", "personal.example.com", "GET", "/about", 200, html, IPA, firefox, nil),
-		// The Mobasity-style site, from the personal site's about page; the edge saw it too (JourneyLogpush).
+		// The second site, from the personal site's about page.
 		b.request(at(12, 9, 0, 0), "example-web", "www.example.com", "GET", "/", 200, html, IPA, firefox,
 			map[string]any{"referrer": "https://personal.example.com/about?utm_source=x", "ray_id": "8c3f0b1e2a4d5f6e-AMS"}),
 		b.request(at(12, 10, 0, 0), "example-web", "www.example.com", "GET", "/api/heartbeat", 200, "application/json", IPA, firefox, nil),
@@ -160,6 +175,17 @@ func JourneyFeed() [][]blackbox.Record {
 			map[string]any{"referrer": "https://search.example.net/results?q=example"}),
 		b.request(at(13, 2, 0, 0), "example-web", "www.example.com", "GET", "/docs", 200, html, IPC, android, nil),
 		b.request(at(14, 0, 0, 0), "personal-web", "personal.example.com", "GET", "/", 200, html, IPA, firefox, nil),
+		// Automated clients: GPTBot from its list, an impersonator, a script on visitor A's
+		// address (its own session, never A's), and a crawler the catalog doesn't name.
+		b.request(at(12, 15, 0, 0), "example-web", "www.example.com", "GET", "/docs", 200, html, IPGPT, gptbot, nil),
+		b.request(at(12, 15, 5, 0), "example-web", "www.example.com", "GET", "/robots.txt", 200, "text/plain", IPGPT, gptbot, nil),
+		b.request(at(12, 15, 10, 0), "example-web", "www.example.com", "GET", "/guide", 200, html, IPGPT, gptbot, nil),
+		b.request(at(12, 18, 0, 0), "example-web", "www.example.com", "GET", "/", 200, html, IPFake, gptbot, nil),
+		b.request(at(12, 4, 0, 0), "personal-web", "personal.example.com", "GET", "/api/status", 200, "application/json", IPA, curl, nil),
+		b.request(at(13, 40, 0, 0), "example-web", "www.example.com", "GET", "/docs", 503, html, IPBot, newBot, nil),
+		// A person following a link from ChatGPT.
+		b.request(at(13, 30, 0, 0), "example-web", "www.example.com", "GET", "/guide", 200, html, IPD, safari,
+			map[string]any{"referrer": "https://chatgpt.com/"}),
 	}
 	dropped := b.record(at(14, 0, 1, 0), "example-web", "request", nil)
 	dropped.AttrsDropped = true
@@ -190,16 +216,19 @@ func JourneySecurity() []cloudflare.SecurityEvent {
 	}
 }
 
-// JourneyLogpush is what the edge would add: the 12:09 request again, and a page only the cache served.
-func JourneyLogpush() []cloudflare.LogpushRequest {
-	return []cloudflare.LogpushRequest{
-		{RayID: "8c3f0b1e2a4d5f6e", EdgeStartTimestamp: at(12, 9, 0, 200), ClientIP: IPA, ClientRequestHost: "www.example.com",
-			ClientRequestMethod: "GET", ClientRequestPath: "/", ClientRequestReferer: "https://personal.example.com/about",
-			ClientRequestUserAgent: firefox, EdgeResponseStatus: 200, OriginResponseStatus: 200, EdgeResponseBytes: 2300,
-			EdgeResponseContentType: "text/html; charset=utf-8", CacheCacheStatus: "miss", ClientCountry: "nl"},
-		{RayID: "6e5d4c3b2a190807", EdgeStartTimestamp: at(12, 42, 0, 0), ClientIP: IPB, ClientRequestHost: "www.example.com",
-			ClientRequestMethod: "GET", ClientRequestPath: "/guide", ClientRequestUserAgent: chrome, EdgeResponseStatus: 200,
-			EdgeResponseBytes: 4100, EdgeResponseContentType: "text/html", CacheCacheStatus: "hit", ClientCountry: "de"},
+// JourneyEdge is Cloudflare's hourly estimate for the journey's zone, cached requests included.
+func JourneyEdge() []cloudflare.EdgeGroup {
+	h12, h13 := at(12, 0, 0, 0), at(13, 0, 0, 0)
+	return []cloudflare.EdgeGroup{
+		{Hour: h12, Host: "www.example.com", UserAgent: firefox, Path: "/", Status: 200, CacheStatus: "miss", Count: 40, Bytes: 80000, SampleInterval: 1},
+		{Hour: h12, Host: "www.example.com", UserAgent: chrome, Path: "/docs", Status: 200, CacheStatus: "hit", Count: 25, Bytes: 50000, SampleInterval: 1},
+		{Hour: h12, Host: "www.example.com", UserAgent: gptbot, Path: "/docs", Status: 200, CacheStatus: "hit", Count: 6, Bytes: 12000, SampleInterval: 1},
+		{Hour: h12, Host: "www.example.com", UserAgent: gptbot, Path: "/docs?page=2", Status: 200, CacheStatus: "hit", Count: 2, Bytes: 4000, SampleInterval: 1},
+		{Hour: h12, Host: "unknown.example.org", UserAgent: chrome, Path: "/", Status: 403, CacheStatus: "none", Count: 2, Bytes: 100, SampleInterval: 1},
+		{Hour: h13, Host: "www.example.com", UserAgent: claude, Path: "/guide", Status: 200, CacheStatus: "dynamic", Count: 3, Bytes: 6000, SampleInterval: 1},
+		{Hour: h13, Host: "personal.example.com", UserAgent: firefox, Path: "/", Status: 200, CacheStatus: "hit", Count: 10, Bytes: 20000, SampleInterval: 2},
+		{Hour: h13, Host: "status.example.com", UserAgent: "Sonar/1.0 (+https://status.example.com)", Path: "/", Status: 200, CacheStatus: "dynamic", Count: 30, Bytes: 3000, SampleInterval: 1},
+		{Hour: h13, Host: "www.example.com", UserAgent: curl, Path: "/wp-login.php", Status: 404, CacheStatus: "miss", Count: 5, Bytes: 500, SampleInterval: 1},
 	}
 }
 

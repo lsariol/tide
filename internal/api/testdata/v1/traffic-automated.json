@@ -1,0 +1,611 @@
+{
+  "body": {
+    "coverage": {
+      "gaps": [],
+      "notes": [
+        "the range starts before Tide's first observation, 2026-03-02T12:00:00Z: earlier time is unknown, not zero"
+      ],
+      "sources": [
+        {
+          "capability": "full_within_scope",
+          "caught_up_at": "2026-03-02T14:59:55Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T14:00:00Z",
+          "note": "origin requests and events the services log, within Blackbox's retention",
+          "partition": "feed",
+          "source": "blackbox",
+          "state": "ok"
+        },
+        {
+          "capability": "observed",
+          "caught_up_at": "2026-03-02T14:59:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:40:00Z",
+          "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
+          "partition": "account",
+          "source": "cloudflare_access",
+          "state": "ok"
+        },
+        {
+          "capability": "sampled",
+          "caught_up_at": "2026-03-02T14:58:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:12:00Z",
+          "note": "sampled security actions: each stands for sample_interval events",
+          "partition": "zone-test",
+          "source": "cloudflare_security",
+          "state": "ok"
+        },
+        {
+          "capability": "estimated",
+          "caught_up_at": "2026-03-02T15:00:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T13:00:00Z",
+          "note": "every request Cloudflare served, estimated from samples; kept apart from origin counts",
+          "partition": "zone-test",
+          "source": "cloudflare_edge",
+          "state": "ok"
+        }
+      ],
+      "state": "partial"
+    },
+    "data": {
+      "audience": {
+        "browsers": [],
+        "countries": [],
+        "operating_systems": []
+      },
+      "buckets": [
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T00:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T01:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T02:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T03:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T04:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T05:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T06:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T07:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T08:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T09:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T10:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": null,
+          "page_views": null,
+          "requests": null,
+          "responses_4xx": null,
+          "responses_5xx": null,
+          "sessions_started": null,
+          "start": "2026-03-02T11:00:00Z",
+          "visitors": null
+        },
+        {
+          "automated_requests": 5,
+          "page_views": 0,
+          "requests": 5,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T12:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 1,
+          "page_views": 0,
+          "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 1,
+          "sessions_started": 0,
+          "start": "2026-03-02T13:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 0,
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T14:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 0,
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T15:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 0,
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T16:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 0,
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T17:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 0,
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T18:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 0,
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T19:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 0,
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T20:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 0,
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T21:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 0,
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T22:00:00Z",
+          "visitors": 0
+        },
+        {
+          "automated_requests": 0,
+          "page_views": 0,
+          "requests": 0,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
+          "sessions_started": 0,
+          "start": "2026-03-02T23:00:00Z",
+          "visitors": 0
+        }
+      ],
+      "classification_basis": {
+        "historical": 0,
+        "none": 0,
+        "user_agent": 6
+      },
+      "edge": {
+        "agent_categories": [
+          {
+            "count": 11,
+            "name": "ai_crawler"
+          },
+          {
+            "count": 5,
+            "name": "http_client"
+          }
+        ],
+        "agents": [
+          {
+            "count": 8,
+            "name": "gptbot"
+          },
+          {
+            "count": 5,
+            "name": "curl"
+          },
+          {
+            "count": 3,
+            "name": "claudebot"
+          }
+        ],
+        "ai_requests": 11,
+        "cache_statuses": [
+          {
+            "count": 8,
+            "name": "hit"
+          },
+          {
+            "count": 5,
+            "name": "miss"
+          },
+          {
+            "count": 3,
+            "name": "dynamic"
+          }
+        ],
+        "estimated_bytes": 22500,
+        "estimated_requests": 16,
+        "excluded_requests": 0,
+        "hosts": [
+          {
+            "count": 16,
+            "name": "www.example.com"
+          }
+        ],
+        "mean_sample_interval": 1,
+        "projects": [
+          {
+            "count": 16,
+            "name": "example-site"
+          }
+        ],
+        "served_from_cache": 8,
+        "status_classes": [
+          {
+            "count": 11,
+            "name": "2xx"
+          },
+          {
+            "count": 5,
+            "name": "4xx"
+          }
+        ],
+        "top_paths": [
+          {
+            "count": 8,
+            "name": "/docs"
+          },
+          {
+            "count": 5,
+            "name": "/wp-login.php"
+          },
+          {
+            "count": 3,
+            "name": "/guide"
+          }
+        ],
+        "traffic_classes": {
+          "automated": 16,
+          "browser": 0,
+          "other": 0,
+          "unknown": 0
+        },
+        "trend": [
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T00:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T01:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T02:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T03:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T04:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T05:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T06:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T07:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T08:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T09:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T10:00:00Z"
+          },
+          {
+            "automated_requests": null,
+            "estimated_requests": null,
+            "served_from_cache": null,
+            "start": "2026-03-02T11:00:00Z"
+          },
+          {
+            "automated_requests": 8,
+            "estimated_requests": 8,
+            "served_from_cache": 8,
+            "start": "2026-03-02T12:00:00Z"
+          },
+          {
+            "automated_requests": 8,
+            "estimated_requests": 8,
+            "served_from_cache": 0,
+            "start": "2026-03-02T13:00:00Z"
+          },
+          {
+            "automated_requests": 0,
+            "estimated_requests": 0,
+            "served_from_cache": 0,
+            "start": "2026-03-02T14:00:00Z"
+          },
+          {
+            "automated_requests": 0,
+            "estimated_requests": 0,
+            "served_from_cache": 0,
+            "start": "2026-03-02T15:00:00Z"
+          },
+          {
+            "automated_requests": 0,
+            "estimated_requests": 0,
+            "served_from_cache": 0,
+            "start": "2026-03-02T16:00:00Z"
+          },
+          {
+            "automated_requests": 0,
+            "estimated_requests": 0,
+            "served_from_cache": 0,
+            "start": "2026-03-02T17:00:00Z"
+          },
+          {
+            "automated_requests": 0,
+            "estimated_requests": 0,
+            "served_from_cache": 0,
+            "start": "2026-03-02T18:00:00Z"
+          },
+          {
+            "automated_requests": 0,
+            "estimated_requests": 0,
+            "served_from_cache": 0,
+            "start": "2026-03-02T19:00:00Z"
+          },
+          {
+            "automated_requests": 0,
+            "estimated_requests": 0,
+            "served_from_cache": 0,
+            "start": "2026-03-02T20:00:00Z"
+          },
+          {
+            "automated_requests": 0,
+            "estimated_requests": 0,
+            "served_from_cache": 0,
+            "start": "2026-03-02T21:00:00Z"
+          },
+          {
+            "automated_requests": 0,
+            "estimated_requests": 0,
+            "served_from_cache": 0,
+            "start": "2026-03-02T22:00:00Z"
+          },
+          {
+            "automated_requests": 0,
+            "estimated_requests": 0,
+            "served_from_cache": 0,
+            "start": "2026-03-02T23:00:00Z"
+          }
+        ]
+      },
+      "methods": [
+        {
+          "count": 6,
+          "name": "GET"
+        }
+      ],
+      "origin_latency_ms": {
+        "p50": 4,
+        "p95": 4,
+        "p99": 4,
+        "samples": 6
+      },
+      "response_bytes": {
+        "origin_observed": 12288,
+        "origin_samples": 6
+      },
+      "status_classes": [
+        {
+          "count": 5,
+          "name": "2xx"
+        },
+        {
+          "count": 1,
+          "name": "5xx"
+        }
+      ],
+      "top_routes": [
+        {
+          "host": "www.example.com",
+          "page_views": 0,
+          "path": "/docs",
+          "project": "example-site",
+          "requests": 2
+        },
+        {
+          "host": "www.example.com",
+          "page_views": 0,
+          "path": "/",
+          "project": "example-site",
+          "requests": 1
+        },
+        {
+          "host": "personal.example.com",
+          "page_views": 0,
+          "path": "/api/status",
+          "project": "personal-site",
+          "requests": 1
+        },
+        {
+          "host": "www.example.com",
+          "page_views": 0,
+          "path": "/guide",
+          "project": "example-site",
+          "requests": 1
+        }
+      ],
+      "traffic_classes": {
+        "automated": 6,
+        "browser": 0,
+        "other": 0,
+        "unknown": 0
+      }
+    },
+    "generated_at": "2026-03-02T15:00:00Z",
+    "range": {
+      "bucket": "hour",
+      "from": "2026-03-02T00:00:00Z",
+      "to": "2026-03-03T00:00:00Z"
+    },
+    "schema_version": 2
+  },
+  "status": 200
+}

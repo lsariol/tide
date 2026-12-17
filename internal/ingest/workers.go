@@ -16,6 +16,7 @@ import (
 	"github.com/lsariol/tide/internal/health"
 	"github.com/lsariol/tide/internal/source/blackbox"
 	"github.com/lsariol/tide/internal/source/cloudflare"
+	"github.com/lsariol/tide/internal/source/ranges"
 	"github.com/lsariol/tide/internal/store"
 )
 
@@ -40,7 +41,17 @@ type Sources struct {
 	Blackbox *blackbox.Client
 	Access   *cloudflare.API
 	Security *cloudflare.API
+	Edge     *cloudflare.API
+	Ranges   *ranges.Client
 }
+
+// Names of the auxiliary workers, as health and status show them.
+const (
+	HistoryWorker      = domain.SourceBlackbox + "_history"
+	VerificationWorker = "verification"
+	// SourceVerification is the source_state rows of the address lists, one partition per list.
+	SourceVerification = "verification"
+)
 
 // Run starts one worker per enabled source and waits; a fenced lease stops them all.
 func (r *Runner) Run(ctx context.Context, src Sources) error {
@@ -64,13 +75,24 @@ func (r *Runner) Run(ctx context.Context, src Sources) error {
 	if src.Blackbox != nil {
 		start(domain.SourceBlackbox, func(ctx context.Context) error { return r.RunBlackboxFeed(ctx, src.Blackbox) })
 		start(domain.SourceBlackbox+"_gaps", func(ctx context.Context) error { return r.RunBlackboxGaps(ctx, src.Blackbox) })
+		if r.Cfg.Blackbox.History {
+			start(HistoryWorker, func(ctx context.Context) error { return r.RunBlackboxHistory(ctx, src.Blackbox) })
+		}
+	}
+	if src.Ranges != nil {
+		start(VerificationWorker, func(ctx context.Context) error { return r.RunVerification(ctx, src.Ranges) })
 	}
 	if src.Access != nil {
 		start(domain.SourceAccess, func(ctx context.Context) error { return r.RunAccess(ctx, src.Access) })
 	}
 	if src.Security != nil {
-		for _, z := range r.Cfg.Cloudflare.Security.Zones {
+		for _, z := range r.Cfg.Cloudflare.Zones {
 			start(domain.SourceSecurity+":"+z.Tag, func(ctx context.Context) error { return r.RunSecurity(ctx, src.Security, z) })
+		}
+	}
+	if src.Edge != nil {
+		for _, z := range r.Cfg.Cloudflare.Zones {
+			start(domain.SourceEdge+":"+z.Tag, func(ctx context.Context) error { return r.RunEdge(ctx, src.Edge, z) })
 		}
 	}
 	wg.Wait()
@@ -180,6 +202,13 @@ func (r *Runner) blackboxStep(ctx context.Context, c *blackbox.Client) (time.Dur
 	}
 	began := time.Now()
 	p := Progress{Received: int64(len(page.Records) + page.Malformed), Malformed: int64(page.Malformed)}
+	if n := len(page.Records); n > 0 {
+		p.Position = &page.Records[n-1].TS
+	}
+	if !page.HasMore {
+		now := r.Now()
+		p.CaughtUp = &now
+	}
 	obs := make([]domain.Observation, 0, len(page.Records))
 	for _, rec := range page.Records {
 		if rec.AttrsDropped {
@@ -289,7 +318,7 @@ func (r *Runner) RunBlackboxGaps(ctx context.Context, c *blackbox.Client) error 
 		if err != nil {
 			return 0, err
 		}
-		p := Progress{Received: int64(len(gaps)), WindowEnd: &now}
+		p := Progress{Received: int64(len(gaps)), WindowEnd: &now, Position: &now, CaughtUp: &now}
 		err = r.Store.InBatch(ctx, r.Generation, func(tx pgx.Tx) error {
 			for _, g := range gaps {
 				container := ""
@@ -338,6 +367,24 @@ func (r *Runner) window(st State, lookback, overlap, size, lag time.Duration) (t
 	return start.UTC().Truncate(time.Second), end.UTC().Truncate(time.Second), end.After(start)
 }
 
+// windowProgress fills a window source's position: the window's end, when it caught up, and the
+// pass over its lookback that its first window starts.
+func (r *Runner) windowProgress(st State, start, end time.Time, behind bool, p Progress) Progress {
+	p.WindowEnd, p.Position = &end, &end
+	now := r.Now()
+	if st.WindowEnd == nil {
+		p.BackfillFrom, p.BackfillTo = &start, &now
+		st.BackfillTo = &now
+	}
+	if !behind {
+		p.CaughtUp = &now
+	}
+	if !st.BackfillDone && (!behind || st.BackfillTo != nil && !end.Before(*st.BackfillTo)) {
+		p.BackfillDone = &now
+	}
+	return p
+}
+
 // RunAccess polls Cloudflare Access logs in ascending windows; a window commits only after all its pages.
 func (r *Runner) RunAccess(ctx context.Context, api *cloudflare.API) error {
 	cfg := r.Cfg.Cloudflare.Access
@@ -361,7 +408,8 @@ func (r *Runner) RunAccess(ctx context.Context, api *cloudflare.API) error {
 			return 0, err
 		}
 		began := time.Now()
-		p := Progress{Received: int64(len(events)), WindowEnd: &end, Coverage: "observed"}
+		behind := r.Now().Add(-cfg.Lag).Sub(end) > time.Minute
+		p := r.windowProgress(st, start, end, behind, Progress{Received: int64(len(events)), Coverage: "observed"})
 		obs := make([]domain.Observation, 0, len(events))
 		for _, e := range events {
 			o, v, _ := r.Norm.Access(e)
@@ -392,7 +440,6 @@ func (r *Runner) RunAccess(ctx context.Context, api *cloudflare.API) error {
 		if err != nil {
 			return 0, err
 		}
-		behind := r.Now().Add(-cfg.Lag).Sub(end) > time.Minute
 		r.succeeded(domain.SourceAccess, p, behind)
 		if behind {
 			return time.Second, nil
@@ -450,7 +497,8 @@ func (r *Runner) RunSecurity(ctx context.Context, api *cloudflare.API, zone conf
 			return 0, err
 		}
 		began := time.Now()
-		p := Progress{Received: int64(len(events)), WindowEnd: &end, Coverage: "sampled"}
+		behind := r.Now().Add(-cfg.Lag).Sub(end) > time.Minute
+		p := r.windowProgress(st, start, end, behind, Progress{Received: int64(len(events)), Coverage: "sampled"})
 		obs := make([]domain.Observation, 0, len(events))
 		for _, e := range events {
 			o, v, _ := r.Norm.Security(zone.Tag, e)
@@ -481,13 +529,8 @@ func (r *Runner) RunSecurity(ctx context.Context, api *cloudflare.API, zone conf
 		if err != nil {
 			return 0, err
 		}
-		behind := r.Now().Add(-cfg.Lag).Sub(end) > time.Minute
 		r.succeeded(name, p, behind)
-		if n := r.quotaUse(); n > 240 {
-			r.Health.Update(name, func(s *health.Source) {
-				s.Note = fmt.Sprintf("%d GraphQL queries in 5 minutes, near Cloudflare's 300", n)
-			})
-			r.Log.Warn("Cloudflare GraphQL quota nearly used", "component", "ingest", "source", name, "queries_5m", n, "limit_5m", 300)
+		if r.quotaNear(name) {
 			return cfg.PollInterval, nil
 		}
 		if behind {
@@ -533,7 +576,7 @@ func (r *Runner) fetchSecurity(ctx context.Context, api *cloudflare.API, zone st
 func (r *Runner) pace(ctx context.Context) error {
 	r.paceMu.Lock()
 	defer r.paceMu.Unlock()
-	if wait := time.Until(r.lastCall.Add(r.Cfg.Cloudflare.Security.MinSpacing)); wait > 0 {
+	if wait := time.Until(r.lastCall.Add(r.Cfg.Cloudflare.MinSpacing)); wait > 0 {
 		t := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
@@ -545,6 +588,19 @@ func (r *Runner) pace(ctx context.Context) error {
 	r.lastCall = time.Now()
 	r.calls = append(r.calls, r.lastCall)
 	return nil
+}
+
+// quotaNear warns when the GraphQL sources together come near Cloudflare's quota.
+func (r *Runner) quotaNear(name string) bool {
+	n := r.quotaUse()
+	if n <= 240 {
+		return false
+	}
+	r.Health.Update(name, func(s *health.Source) {
+		s.Note = fmt.Sprintf("%d GraphQL queries in 5 minutes, near Cloudflare's 300", n)
+	})
+	r.Log.Warn("Cloudflare GraphQL quota nearly used", "component", "ingest", "source", name, "queries_5m", n, "limit_5m", 300)
+	return true
 }
 
 func (r *Runner) quotaUse() int {

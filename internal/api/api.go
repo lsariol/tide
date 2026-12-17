@@ -14,6 +14,7 @@ import (
 
 	"github.com/lsariol/tide/internal/analytics"
 	"github.com/lsariol/tide/internal/config"
+	"github.com/lsariol/tide/internal/domain"
 	"github.com/lsariol/tide/internal/health"
 )
 
@@ -41,6 +42,8 @@ type Options struct {
 	Hold    bool
 	Audit   Auditor
 	Storage config.Storage
+	// Verify says whether agents are verified against their operators' lists, for /v1/catalog.
+	Verify  bool
 	Version string
 	Getenv  func(string) string
 	Log     *slog.Logger
@@ -124,7 +127,29 @@ var (
 	rangeParams  = []string{"from", "to"}
 	commonParams = []string{"from", "to", "project", "service", "host", "source", "event", "action"}
 	pageParams   = []string{"limit", "cursor"}
+	clientParams = []string{"traffic", "agent", "category", "verification"}
 )
+
+// Traffic classes a request can be filtered by; browser_like is every class but automated.
+var trafficValues = []string{"browser", "automated", "other", "unknown", "browser_like"}
+
+// categoryValues are the agent categories a filter takes, and ai for the three AI ones.
+var categoryValues = func() []string {
+	out := []string{"ai"}
+	for _, c := range domain.Categories {
+		out = append(out, c.ID)
+	}
+	return out
+}()
+
+func oneOf(v string, list []string) bool {
+	for _, x := range list {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
 
 func params(groups ...[]string) []string {
 	var out []string
@@ -226,6 +251,30 @@ func (s *Server) parseFilter(ctx context.Context, r *http.Request, ep endpoint) 
 		default:
 			return f, bad("invalid_parameter", "kind must be http, auth, security or custom")
 		}
+	}
+	if v := q.Get("traffic"); v != "" {
+		if !oneOf(v, trafficValues) {
+			return f, bad("invalid_parameter", "traffic must be %s", strings.Join(trafficValues, ", "))
+		}
+		f.Traffic = v
+	}
+	if v := q.Get("agent"); v != "" {
+		if domain.AgentByID(v) == nil {
+			return f, bad("invalid_parameter", "agent must be an agent ID from GET /v1/catalog")
+		}
+		f.Agent = v
+	}
+	if v := q.Get("category"); v != "" {
+		if !oneOf(v, categoryValues) {
+			return f, bad("invalid_parameter", "category must be ai or an agent category from GET /v1/catalog")
+		}
+		f.Category = v
+	}
+	if v := q.Get("verification"); v != "" {
+		if !oneOf(v, []string{domain.Verified, domain.Failed, domain.Unverified}) {
+			return f, bad("invalid_parameter", "verification must be verified, failed or unverified")
+		}
+		f.Verification = v
 	}
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)

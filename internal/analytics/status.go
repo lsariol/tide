@@ -40,12 +40,16 @@ type StorageBrief struct {
 type SourceStatus struct {
 	Source              string          `json:"source"`
 	Partition           string          `json:"partition"`
-	Capability          string          `json:"capability" enum:"full_within_scope|observed|sampled|disabled"`
-	State               string          `json:"state" enum:"ok|degraded|stale|unknown|disabled"`
+	Capability          string          `json:"capability" enum:"full_within_scope|observed|sampled|estimated|backfill|reference|disabled"`
+	State               string          `json:"state" enum:"ok|behind|degraded|stale|unknown|disabled"`
 	Note                string          `json:"note,omitempty"`
 	Epoch               *string         `json:"epoch"`
 	Coverage            string          `json:"coverage"`
 	WindowEnd           *time.Time      `json:"window_end"`
+	PositionAt          *time.Time      `json:"position_at"`
+	CaughtUpAt          *time.Time      `json:"caught_up_at"`
+	DelaySeconds        *float64        `json:"delay_seconds"`
+	Backfill            *Backfill       `json:"backfill"`
 	LastSuccessAt       *time.Time      `json:"last_success_at"`
 	LastAttemptAt       *time.Time      `json:"last_attempt_at"`
 	LastErrorAt         *time.Time      `json:"last_error_at"`
@@ -53,9 +57,19 @@ type SourceStatus struct {
 	ConsecutiveFailures int             `json:"consecutive_failures"`
 	LastBatchMS         *int            `json:"last_batch_ms"`
 	NewestEventAt       *time.Time      `json:"newest_event_at"`
-	LagSeconds          *float64        `json:"lag_seconds"`
+	QuietSeconds        *float64        `json:"seconds_since_newest_event"`
 	Durable             DurableCounters `json:"durable"`
 	Runtime             *health.Source  `json:"runtime"`
+}
+
+// Backfill is a one-time pass over a source's history: reading from From up to To, now at Position.
+type Backfill struct {
+	State    string     `json:"state" enum:"running|complete"`
+	From     *time.Time `json:"from"`
+	To       *time.Time `json:"to"`
+	Position *time.Time `json:"position"`
+	Progress *float64   `json:"progress"`
+	DoneAt   *time.Time `json:"completed_at"`
 }
 
 // DurableCounters survive restarts; they count from Since.
@@ -76,7 +90,8 @@ type DurableCounters struct {
 func (e *Engine) SourceStates(ctx context.Context, reg *health.Registry) ([]SourceStatus, error) {
 	rows, err := e.DB.Query(ctx, `SELECT source, partition, epoch, coverage, window_end, last_success_at, last_attempt_at, last_error_at,
 		last_error, consecutive_failures, last_batch_ms, newest_event_at, counters_since, received, accepted, ignored, deduplicated,
-		malformed, suppressed, attrs_lost, batches, failures FROM tide.source_state ORDER BY source, partition`)
+		malformed, suppressed, attrs_lost, batches, failures, position_at, caught_up_at, backfill_from, backfill_to, backfill_done_at
+		FROM tide.source_state ORDER BY source, partition`)
 	if err != nil {
 		return nil, fmt.Errorf("database: reading source state: %w", err)
 	}
@@ -84,11 +99,27 @@ func (e *Engine) SourceStates(ctx context.Context, reg *health.Registry) ([]Sour
 	stored := map[string]SourceStatus{}
 	for rows.Next() {
 		var s SourceStatus
+		var bf Backfill
 		d := &s.Durable
 		if err := rows.Scan(&s.Source, &s.Partition, &s.Epoch, &s.Coverage, &s.WindowEnd, &s.LastSuccessAt, &s.LastAttemptAt, &s.LastErrorAt,
 			&s.LastError, &s.ConsecutiveFailures, &s.LastBatchMS, &s.NewestEventAt, &d.Since, &d.Received, &d.Accepted, &d.Ignored,
-			&d.Deduplicated, &d.Malformed, &d.Suppressed, &d.AttrsLost, &d.Batches, &d.Failures); err != nil {
+			&d.Deduplicated, &d.Malformed, &d.Suppressed, &d.AttrsLost, &d.Batches, &d.Failures,
+			&s.PositionAt, &s.CaughtUpAt, &bf.From, &bf.To, &bf.DoneAt); err != nil {
 			return nil, err
+		}
+		s.PositionAt, s.CaughtUpAt = utc(s.PositionAt), utc(s.CaughtUpAt)
+		if bf.To != nil {
+			bf.From, bf.To, bf.DoneAt, bf.Position = utc(bf.From), utc(bf.To), utc(bf.DoneAt), s.PositionAt
+			bf.State = "running"
+			if bf.DoneAt != nil {
+				bf.State = "complete"
+				one := 1.0
+				bf.Progress = &one
+			} else if bf.From != nil && bf.Position != nil && bf.To.After(*bf.From) {
+				p := min(max(bf.Position.Sub(*bf.From).Seconds()/bf.To.Sub(*bf.From).Seconds(), 0), 1)
+				bf.Progress = &p
+			}
+			s.Backfill = &bf
 		}
 		s.WindowEnd, s.LastSuccessAt, s.LastAttemptAt, s.LastErrorAt, s.NewestEventAt = utc(s.WindowEnd), utc(s.LastSuccessAt), utc(s.LastAttemptAt), utc(s.LastErrorAt), utc(s.NewestEventAt)
 		d.Since = d.Since.UTC()
@@ -108,22 +139,39 @@ func (e *Engine) SourceStates(ctx context.Context, reg *health.Registry) ([]Sour
 	if err != nil {
 		return nil, err
 	}
+	states := map[string]string{}
+	for _, c := range cov.Sources {
+		states[c.Source+"/"+c.Partition] = c.State
+	}
 	var out []SourceStatus
-	for i, si := range e.Sources {
+	for _, si := range e.Sources {
 		s, ok := stored[si.Source+"/"+si.Partition]
 		if !ok {
 			s = SourceStatus{Source: si.Source, Partition: si.Partition, Coverage: "unknown"}
 		}
 		s.Capability, s.Note = si.Capability, si.Note
-		s.State = cov.Sources[i].State
-		if s.NewestEventAt != nil && s.Capability != "disabled" {
-			lag := now.Sub(*s.NewestEventAt).Seconds()
-			s.LagSeconds = &lag
+		s.State = states[si.Source+"/"+si.Partition]
+		if si.Auxiliary {
+			s.State = auxiliaryState(s, si, now)
+		}
+		if s.Capability != "disabled" {
+			if s.CaughtUpAt != nil {
+				d := max(now.Sub(*s.CaughtUpAt).Seconds(), 0)
+				s.DelaySeconds = &d
+			}
+			if s.NewestEventAt != nil {
+				q := max(now.Sub(*s.NewestEventAt).Seconds(), 0)
+				s.QuietSeconds = &q
+			}
 		}
 		name := si.Source
 		switch {
 		case si.Partition == "gaps":
 			name = si.Source + "_gaps"
+		case si.Partition == "history":
+			name = si.Source + "_history"
+		case si.Source == "verification":
+			name = "verification"
 		case si.Source != "blackbox" && si.Partition != "account":
 			name = si.Source + ":" + si.Partition
 		}
@@ -137,6 +185,13 @@ func (e *Engine) SourceStates(ctx context.Context, reg *health.Registry) ([]Sour
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+func timeOrNever(t *time.Time) string {
+	if t == nil {
+		return "never"
+	}
+	return t.UTC().Format(time.RFC3339)
 }
 
 // Status combines sources, gaps, storage and the API's own numbers.
@@ -160,6 +215,9 @@ func (e *Engine) Status(ctx context.Context, reg *health.Registry, version strin
 		switch {
 		case s.State == "stale" || s.State == "degraded":
 			msg = fmt.Sprintf("%s/%s is %s", s.Source, s.Partition, s.State)
+		case s.State == "behind" && (s.Backfill == nil || s.Backfill.State != "running"):
+			// A source reading its history is expected to be behind; one that fell behind isn't.
+			msg = fmt.Sprintf("%s/%s is behind: last caught up %s", s.Source, s.Partition, timeOrNever(s.CaughtUpAt))
 		case s.State == "unknown" && s.ConsecutiveFailures > 0:
 			// Failing since its first attempt, such as a wrong token: it has never answered.
 			msg = fmt.Sprintf("%s/%s has never answered", s.Source, s.Partition)
@@ -183,6 +241,23 @@ func (e *Engine) Status(ctx context.Context, reg *health.Registry, version strin
 		st.Attention = append(st.Attention, "not ingesting: "+st.LeaseNote)
 	}
 	return st, nil
+}
+
+// auxiliaryState is a history pass's or an address list's state: it never decides coverage.
+func auxiliaryState(s SourceStatus, si SourceInfo, now time.Time) string {
+	switch {
+	case si.Capability == "disabled":
+		return "disabled"
+	case s.LastSuccessAt == nil && s.ConsecutiveFailures == 0:
+		return "unknown"
+	case s.ConsecutiveFailures > 0:
+		return "degraded"
+	case si.Capability == CapabilityReference && now.Sub(*s.LastSuccessAt) > 3*si.PollInterval:
+		return "stale"
+	case s.Backfill != nil && s.Backfill.State == "running":
+		return "behind"
+	}
+	return "ok"
 }
 
 func level(cfg config.Storage, bytes int64) string {

@@ -7,11 +7,12 @@
     "sources": [
       {
         "capability": "disabled",
+        "caught_up_at": null,
         "last_success_at": null,
         "newest_event_at": null,
-        "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
-        "partition": "http_requests",
-        "source": "cloudflare_logpush",
+        "note": "off until enabled in the settings",
+        "partition": "account",
+        "source": "cloudflare_access",
         "state": "disabled"
       }
     ],

@@ -26,10 +26,18 @@ type Querier interface {
 type SourceInfo struct {
 	Source       string
 	Partition    string
-	Capability   string // observed, full_within_scope, sampled, aggregate or disabled
+	Capability   string // full_within_scope, observed, sampled, estimated, backfill, reference or disabled
 	PollInterval time.Duration
 	Note         string
+	// Auxiliary partitions (a history pass, address lists) don't decide an answer's coverage.
+	Auxiliary bool
 }
+
+// Roles of an auxiliary source, as /v1/sources shows them.
+const (
+	CapabilityBackfill  = "backfill"
+	CapabilityReference = "reference"
+)
 
 // Engine answers the analytical endpoints.
 type Engine struct {
@@ -60,6 +68,22 @@ type Filter struct {
 	Cursor   string
 	Order    string // asc or desc
 	Bucket   string // hour, day or month
+	// Traffic is a traffic class, or browser_like for every class but automated.
+	Traffic      string
+	Agent        string
+	Category     string // an agent category, or ai for the three AI categories
+	Verification string
+}
+
+// trafficCond is the SQL for a traffic class filter on a table alias.
+func trafficCond(w *where, alias, traffic string) {
+	switch traffic {
+	case "":
+	case "browser_like":
+		w.add(alias + ".ua_class <> 'automated'")
+	default:
+		w.add(alias+".ua_class = ?", traffic)
+	}
 }
 
 // where builds a parameterized condition list.
@@ -116,6 +140,20 @@ func eventWhere(f Filter, from, to time.Time) *where {
 	if f.Session != "" {
 		w.add("e.session_id = ?", f.Session)
 	}
+	trafficCond(w, "e", f.Traffic)
+	if f.Agent != "" {
+		w.add("e.agent_id = ?", f.Agent)
+	}
+	switch f.Category {
+	case "":
+	case "ai":
+		w.add("e.agent_category IN " + aiCategories)
+	default:
+		w.add("e.agent_category = ?", f.Category)
+	}
+	if f.Verification != "" {
+		w.add("e.agent_verification = ?", f.Verification)
+	}
 	return w
 }
 
@@ -129,6 +167,16 @@ func sessionWhere(f Filter, from, to time.Time) *where {
 	}
 	if f.Visitor != "" {
 		w.add("s.visitor_id = ?", f.Visitor)
+	}
+	switch f.Traffic {
+	case "":
+	case "browser_like":
+		w.add("s.client_group = 'h'")
+	default:
+		w.add("s.traffic_class = ?", f.Traffic)
+	}
+	if f.Agent != "" {
+		w.add("s.agent_id = ?", f.Agent)
 	}
 	return w
 }
@@ -176,21 +224,22 @@ func (e *Engine) firstObservation(ctx context.Context) (*time.Time, error) {
 func (e *Engine) Coverage(ctx context.Context, from, to time.Time, kinds ...string) (Coverage, error) {
 	c := Coverage{Sources: []SourceCoverage{}, Gaps: []GapInfo{}, Notes: []string{}}
 	now := e.Now()
-	rows, err := e.DB.Query(ctx, `SELECT source, partition, last_success_at, newest_event_at, consecutive_failures, last_error
-		FROM tide.source_state`)
+	rows, err := e.DB.Query(ctx, `SELECT source, partition, last_success_at, newest_event_at, consecutive_failures, last_error,
+		caught_up_at, backfill_to IS NOT NULL AND backfill_done_at IS NULL FROM tide.source_state`)
 	if err != nil {
 		return c, fmt.Errorf("database: reading source state: %w", err)
 	}
 	type st struct {
-		last, newest *time.Time
-		failures     int
-		lastErr      string
+		last, newest, caught *time.Time
+		failures             int
+		lastErr              string
+		backfilling          bool
 	}
 	states := map[string]st{}
 	for rows.Next() {
 		var s, p string
 		var x st
-		if err := rows.Scan(&s, &p, &x.last, &x.newest, &x.failures, &x.lastErr); err != nil {
+		if err := rows.Scan(&s, &p, &x.last, &x.newest, &x.failures, &x.lastErr, &x.caught, &x.backfilling); err != nil {
 			rows.Close()
 			return c, err
 		}
@@ -211,9 +260,15 @@ func (e *Engine) Coverage(ctx context.Context, from, to time.Time, kinds ...stri
 		}
 		return false
 	}
-	active, stale, degraded, ever, never, sampledOnly := 0, 0, 0, 0, 0, true
+	active, stale, degraded, behind, ever, never, sampledOnly := 0, 0, 0, 0, 0, 0, true
 	for _, si := range e.Sources {
 		if !relevant(si.Source) {
+			continue
+		}
+		if si.Auxiliary {
+			if x, ok := states[si.Source+"/"+si.Partition]; ok && x.backfilling && si.Partition == "history" {
+				c.Notes = append(c.Notes, "the history pass is still classifying earlier requests by their User-Agent: until it ends, some count by the coarser rules they were stored with (basis historical)")
+			}
 			continue
 		}
 		sc := SourceCoverage{Source: si.Source, Partition: si.Partition, Capability: si.Capability, State: "unknown", Note: si.Note}
@@ -223,12 +278,12 @@ func (e *Engine) Coverage(ctx context.Context, from, to time.Time, kinds ...stri
 			continue
 		}
 		active++
-		if si.Capability != "sampled" {
+		if si.Capability != "sampled" && si.Capability != "estimated" {
 			sampledOnly = false
 		}
 		x, ok := states[si.Source+"/"+si.Partition]
 		if ok {
-			sc.LastSuccessAt, sc.NewestEventAt = utc(x.last), utc(x.newest)
+			sc.LastSuccessAt, sc.NewestEventAt, sc.CaughtUpAt = utc(x.last), utc(x.newest), utc(x.caught)
 		}
 		switch {
 		case !ok || x.last == nil:
@@ -241,6 +296,14 @@ func (e *Engine) Coverage(ctx context.Context, from, to time.Time, kinds ...stri
 		case x.failures > 0:
 			sc.State = "degraded"
 			degraded++
+			ever++
+		// Reading, but not up to the present: newer data exists that the source hasn't read yet.
+		case x.caught == nil || now.Sub(*x.caught) > max(3*si.PollInterval, 5*time.Minute) && x.caught.Before(to):
+			sc.State = "behind"
+			if x.backfilling {
+				sc.Note = joinNote(sc.Note, "reading its history")
+			}
+			behind++
 			ever++
 		default:
 			sc.State = "ok"
@@ -285,7 +348,7 @@ func (e *Engine) Coverage(ctx context.Context, from, to time.Time, kinds ...stri
 	case stale > 0:
 		c.State = "stale"
 	// A source that has never answered may hold data for the range, so the rest is only part of it.
-	case len(c.Gaps) > 0 || degraded > 0 || never > 0 || (first != nil && from.Before(*first)) || first == nil:
+	case len(c.Gaps) > 0 || degraded > 0 || behind > 0 || never > 0 || (first != nil && from.Before(*first)) || first == nil:
 		c.State = "partial"
 	case sampledOnly:
 		c.State = "sampled"
@@ -353,10 +416,10 @@ func (e *Engine) Visitors(ctx context.Context, f Filter, from, to time.Time) (Vi
 
 // eventColumns is the select list Event scans.
 const eventColumns = `e.id, e.occurred_at, e.kind, e.event_name, e.action, e.project_id, e.service, e.host, e.method, e.path, e.route,
-	e.status, e.origin_status, e.edge_status, e.duration_ms, e.content_type, e.is_page_view, e.page_view_basis, e.meaningful,
-	e.background, e.static, e.excluded, e.referrer, e.sampled, e.sample_interval, e.security_action, e.auth_allowed,
-	e.merge_state, e.ip_trust, e.ip_conflict, e.visitor_id, e.session_id, e.related_event_id, e.attrs, e.sources,
-	e.referrer_host, e.referrer_path`
+	e.status, e.duration_ms, e.content_type, e.is_page_view, e.page_view_basis, e.meaningful,
+	e.background, e.static, e.excluded, e.referrer, e.referrer_service, e.sampled, e.sample_interval, e.security_action, e.auth_allowed,
+	COALESCE(e.ua_class, 'unknown'), e.client_basis, e.ua_browser, e.ua_os, e.agent_id, e.agent_category, e.agent_token, e.agent_verification,
+	e.ip_trust, e.visitor_id, e.session_id, e.related_event_id, e.attrs, e.sources, e.referrer_host, e.referrer_path`
 
 // eventRow carries an event and the referrer parts used for evidence.
 type eventRow struct {
@@ -368,10 +431,12 @@ func scanEvent(r pgx.CollectableRow) (eventRow, error) {
 	var x eventRow
 	var trust int16
 	var attrs []byte
+	c := &x.Client
 	err := r.Scan(&x.ID, &x.Time, &x.Kind, &x.Event.Event, &x.Action, &x.Project, &x.Service, &x.Host, &x.Method, &x.Path, &x.Route,
-		&x.Status, &x.OriginStatus, &x.EdgeStatus, &x.DurationMS, &x.ContentType, &x.PageView, &x.PageViewBasis, &x.Meaningful,
-		&x.Background, &x.Static, &x.Excluded, &x.Referrer, &x.Sampled, &x.SampleRate, &x.SecAction, &x.AuthAllowed,
-		&x.Merge, &trust, &x.TrustConflict, &x.VisitorID, &x.SessionID, &x.RelatedID, &attrs, &x.Sources, &x.refHost, &x.refPath)
+		&x.Status, &x.DurationMS, &x.ContentType, &x.PageView, &x.PageViewBasis, &x.Meaningful,
+		&x.Background, &x.Static, &x.Excluded, &x.Referrer, &x.AIService, &x.Sampled, &x.SampleRate, &x.SecAction, &x.AuthAllowed,
+		&c.Class, &c.Basis, &c.Browser, &c.OS, &c.Agent, &c.Category, &c.Token, &c.Verification,
+		&trust, &x.VisitorID, &x.SessionID, &x.RelatedID, &attrs, &x.Sources, &x.refHost, &x.refPath)
 	if err != nil {
 		return x, err
 	}

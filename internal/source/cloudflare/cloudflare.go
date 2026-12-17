@@ -1,5 +1,5 @@
-// Package cloudflare reads Cloudflare's Access authentication logs and sampled security
-// events, read-only, and parses HTTP Logpush lines for fixtures. It never creates jobs or routes.
+// Package cloudflare reads Cloudflare's Access authentication logs, sampled security events and
+// sampled HTTP request analytics, read-only. It never creates jobs or routes.
 package cloudflare
 
 import (
@@ -51,7 +51,7 @@ func (e *APIError) Error() string {
 	hint := ""
 	switch e.Status {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		hint = ": check the token's permissions with tide probe"
+		hint = ": check the token's permissions in the Cloudflare dashboard (Access: Audit Logs Read for Access, Analytics Read on the zone for security and edge)"
 	}
 	return fmt.Sprintf("Cloudflare: %d: %s%s", e.Status, msg, hint)
 }
@@ -189,7 +189,7 @@ type SecurityEvent struct {
 	MatchIndex           int       `json:"matchIndex"`
 }
 
-// SecurityFields are the fields Tide asks for; tide probe checks each exists for the zone.
+// SecurityFields are the fields Tide asks for.
 var SecurityFields = []string{"action", "clientIP", "clientRequestHTTPHost", "clientRequestHTTPMethodName",
 	"clientRequestPath", "datetime", "rayName", "ruleId", "source", "sampleInterval", "edgeResponseStatus",
 	"originResponseStatus", "clientCountryName", "userAgent", "matchIndex"}
@@ -217,16 +217,25 @@ func (a *API) SecurityEvents(ctx context.Context, zone string, from, to time.Tim
 			},
 		},
 	}
+	var zones []struct {
+		Events []SecurityEvent `json:"firewallEventsAdaptive"`
+	}
+	if err := a.graphql(ctx, zone, body, &zones); err != nil {
+		return nil, err
+	}
+	return zones[0].Events, nil
+}
+
+// graphql posts a query and decodes viewer.zones into zones; a zone the token can't read is an error.
+func (a *API) graphql(ctx context.Context, zone string, body any, zones any) error {
 	data, err := a.do(ctx, http.MethodPost, "/graphql", nil, body)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var env struct {
 		Data struct {
 			Viewer struct {
-				Zones []struct {
-					Events []SecurityEvent `json:"firewallEventsAdaptive"`
-				} `json:"zones"`
+				Zones json.RawMessage `json:"zones"`
 			} `json:"viewer"`
 		} `json:"data"`
 		Errors []struct {
@@ -234,50 +243,98 @@ func (a *API) SecurityEvents(ctx context.Context, zone string, from, to time.Tim
 		} `json:"errors"`
 	}
 	if err := json.Unmarshal(data, &env); err != nil {
-		return nil, fmt.Errorf("Cloudflare: the GraphQL answer isn't the expected JSON: %w", err)
+		return fmt.Errorf("Cloudflare: the GraphQL answer isn't the expected JSON: %w", err)
 	}
 	if len(env.Errors) > 0 {
 		msgs := make([]string, len(env.Errors))
 		for i, e := range env.Errors {
 			msgs[i] = e.Message
 		}
-		return nil, &APIError{Status: http.StatusOK, Messages: msgs}
+		return &APIError{Status: http.StatusOK, Messages: msgs}
 	}
-	if len(env.Data.Viewer.Zones) == 0 {
-		return nil, &APIError{Status: http.StatusForbidden, Messages: []string{"the token can't read zone " + zone}}
+	raw := env.Data.Viewer.Zones
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) || bytes.Equal(bytes.TrimSpace(raw), []byte("[]")) {
+		return &APIError{Status: http.StatusForbidden, Messages: []string{"the token can't read zone " + zone}}
 	}
-	return env.Data.Viewer.Zones[0].Events, nil
+	if err := json.Unmarshal(raw, zones); err != nil {
+		return fmt.Errorf("Cloudflare: the GraphQL answer isn't the expected JSON: %w", err)
+	}
+	return nil
 }
 
-// LogpushRequest is the subset of an http_requests Logpush line Tide would read, with RFC 3339 times.
-type LogpushRequest struct {
-	RayID                    string    `json:"RayID"`
-	EdgeStartTimestamp       time.Time `json:"EdgeStartTimestamp"`
-	ClientIP                 string    `json:"ClientIP"`
-	ClientRequestHost        string    `json:"ClientRequestHost"`
-	ClientRequestMethod      string    `json:"ClientRequestMethod"`
-	ClientRequestPath        string    `json:"ClientRequestPath"`
-	ClientRequestReferer     string    `json:"ClientRequestReferer"`
-	ClientRequestUserAgent   string    `json:"ClientRequestUserAgent"`
-	EdgeResponseStatus       int       `json:"EdgeResponseStatus"`
-	OriginResponseStatus     int       `json:"OriginResponseStatus"`
-	EdgeResponseBytes        int64     `json:"EdgeResponseBytes"`
-	EdgeResponseContentType  string    `json:"EdgeResponseContentType"`
-	CacheCacheStatus         string    `json:"CacheCacheStatus"`
-	OriginResponseDurationMs int64     `json:"OriginResponseDurationMs"`
-	SecurityAction           string    `json:"SecurityAction"`
-	ClientCountry            string    `json:"ClientCountry"`
-	ZoneName                 string    `json:"ZoneName"`
+// EdgeGroup is one group of Cloudflare's sampled HTTP request analytics. Count and Bytes are
+// Cloudflare's estimates, extrapolated from its sample; SampleInterval is the group's mean sampling.
+type EdgeGroup struct {
+	Hour           time.Time
+	Host           string
+	UserAgent      string // used to classify, then dropped
+	Path           string
+	Status         int
+	CacheStatus    string
+	Count          int64
+	Bytes          int64
+	SampleInterval float64
 }
 
-// ParseLogpushLine reads one NDJSON line; unknown fields are ignored, never stored.
-func ParseLogpushLine(line []byte) (LogpushRequest, error) {
-	var r LogpushRequest
-	if err := json.Unmarshal(line, &r); err != nil {
-		return r, fmt.Errorf("Logpush: a line isn't JSON: %w", err)
+const edgeQuery = `query TideEdgeTraffic($zoneTag: string, $filter: ZoneHttpRequestsAdaptiveGroupsFilter_InputObject, $limit: uint64!) {
+  viewer {
+    zones(filter: {zoneTag: $zoneTag}) {
+      httpRequestsAdaptiveGroups(filter: $filter, limit: $limit, orderBy: [count_DESC]) {
+        count
+        avg { sampleInterval }
+        sum { edgeResponseBytes }
+        dimensions { datetimeHour clientRequestHTTPHost userAgent edgeResponseStatus cacheStatus%s }
+      }
+    }
+  }
+}`
+
+// EdgeTraffic reads hourly groups of visitor requests ("eyeball": not Cloudflare's own) in
+// [from, to), largest first, up to limit. Without paths the groups are fewer, for busy hours.
+func (a *API) EdgeTraffic(ctx context.Context, zone string, from, to time.Time, limit int, paths bool) ([]EdgeGroup, error) {
+	extra := ""
+	if paths {
+		extra = " clientRequestPath"
 	}
-	if r.RayID == "" || r.EdgeStartTimestamp.IsZero() {
-		return r, errors.New("Logpush: a line lacks RayID or EdgeStartTimestamp")
+	body := map[string]any{
+		"query": fmt.Sprintf(edgeQuery, extra),
+		"variables": map[string]any{
+			"zoneTag": zone,
+			"limit":   limit,
+			"filter": map[string]any{
+				"datetime_geq":  from.UTC().Format(time.RFC3339),
+				"datetime_lt":   to.UTC().Format(time.RFC3339),
+				"requestSource": "eyeball",
+			},
+		},
 	}
-	return r, nil
+	var zones []struct {
+		Groups []struct {
+			Count int64 `json:"count"`
+			Avg   struct {
+				SampleInterval float64 `json:"sampleInterval"`
+			} `json:"avg"`
+			Sum struct {
+				EdgeResponseBytes int64 `json:"edgeResponseBytes"`
+			} `json:"sum"`
+			Dimensions struct {
+				Hour        time.Time `json:"datetimeHour"`
+				Host        string    `json:"clientRequestHTTPHost"`
+				UserAgent   string    `json:"userAgent"`
+				Status      int       `json:"edgeResponseStatus"`
+				CacheStatus string    `json:"cacheStatus"`
+				Path        string    `json:"clientRequestPath"`
+			} `json:"dimensions"`
+		} `json:"httpRequestsAdaptiveGroups"`
+	}
+	if err := a.graphql(ctx, zone, body, &zones); err != nil {
+		return nil, err
+	}
+	out := make([]EdgeGroup, 0, len(zones[0].Groups))
+	for _, g := range zones[0].Groups {
+		d := g.Dimensions
+		out = append(out, EdgeGroup{Hour: d.Hour.UTC(), Host: d.Host, UserAgent: d.UserAgent, Path: d.Path, Status: d.Status,
+			CacheStatus: d.CacheStatus, Count: g.Count, Bytes: g.Sum.EdgeResponseBytes, SampleInterval: g.Avg.SampleInterval})
+	}
+	return out, nil
 }

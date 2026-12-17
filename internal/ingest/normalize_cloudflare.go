@@ -47,6 +47,7 @@ func (n *Normalizer) Access(e cloudflare.AccessEvent) (domain.Observation, Verdi
 		o.IP, o.Trust = ip, domain.TrustEdge
 	}
 	o.RayID = NormRay(e.RayID)
+	o.SetClient("")
 	o.Excluded = n.Rules.Exclusion(o.IP, "", "", false)
 	return o, Accepted, ""
 }
@@ -85,46 +86,7 @@ func (n *Normalizer) Security(zone string, e cloudflare.SecurityEvent) (domain.O
 		o.IP, o.Trust = ip, domain.TrustEdge
 	}
 	o.RayID = NormRay(e.RayName)
-	o.UAClass, o.UABrowser, o.UAOS = domain.UserAgent(e.UserAgent)
+	o.SetClient(e.UserAgent)
 	o.Excluded = n.Rules.Exclusion(o.IP, e.UserAgent, o.Path, false)
-	return o, Accepted, ""
-}
-
-// Logpush maps one HTTP request line from the edge. It's used by fixtures and tests only:
-// no receiver exists until a destination and a spending cap are approved.
-func (n *Normalizer) Logpush(zone string, r cloudflare.LogpushRequest) (domain.Observation, Verdict, string) {
-	ray := NormRay(r.RayID)
-	if ray == "" {
-		return domain.Observation{}, Malformed, "logpush_bad_ray"
-	}
-	o := domain.Observation{
-		Source:      domain.SourceLogpush,
-		Partition:   zone,
-		ExternalKey: ray,
-		Kind:        domain.KindHTTP,
-		Side:        domain.SideEdge,
-		Time:        r.EdgeStartTimestamp.UTC(),
-		EventName:   "http",
-		Action:      "request",
-		Host:        domain.CleanHost(r.ClientRequestHost),
-		Method:      method(r.ClientRequestMethod),
-		Path:        domain.SanitizePath(r.ClientRequestPath),
-		RayID:       ray,
-		ContentType: domain.MediaType(r.EdgeResponseContentType),
-		Referrer:    domain.CleanReferrer(r.ClientRequestReferer),
-		CacheStatus: strings.ToLower(r.CacheCacheStatus),
-		Country:     strings.ToUpper(r.ClientCountry),
-	}
-	if r.EdgeResponseStatus >= 100 {
-		o.Status = domain.Int(r.EdgeResponseStatus)
-	}
-	if r.EdgeResponseBytes >= 0 {
-		o.ResponseBytes = domain.Int64(r.EdgeResponseBytes)
-	}
-	if ip, ok := domain.ParseIP(r.ClientIP); ok {
-		o.IP, o.Trust = ip, domain.TrustEdge
-	}
-	o.UAClass, o.UABrowser, o.UAOS = domain.UserAgent(r.ClientRequestUserAgent)
-	o.Excluded = n.Rules.Exclusion(o.IP, r.ClientRequestUserAgent, o.Path, false)
 	return o, Accepted, ""
 }

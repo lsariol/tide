@@ -14,11 +14,13 @@ import (
 
 // State is a source partition's stored position.
 type State struct {
-	Cursor    string
-	Epoch     string
-	WindowEnd *time.Time
-	Failures  int    // consecutive failed attempts
-	LastError string // the last failure, empty once a batch succeeds after it
+	Cursor       string
+	Epoch        string
+	WindowEnd    *time.Time
+	Failures     int    // consecutive failed attempts
+	LastError    string // the last failure, empty once a batch succeeds after it
+	BackfillTo   *time.Time
+	BackfillDone bool
 }
 
 // LoadState reads a partition's position, creating its row on first use.
@@ -28,8 +30,9 @@ func LoadState(ctx context.Context, db *pgxpool.Pool, source, partition string) 
 	}
 	var st State
 	var cursor, epoch *string
-	err := db.QueryRow(ctx, `SELECT cursor, epoch, window_end, consecutive_failures, last_error FROM tide.source_state
-		WHERE source = $1 AND partition = $2`, source, partition).Scan(&cursor, &epoch, &st.WindowEnd, &st.Failures, &st.LastError)
+	err := db.QueryRow(ctx, `SELECT cursor, epoch, window_end, consecutive_failures, last_error, backfill_to, backfill_done_at IS NOT NULL
+		FROM tide.source_state WHERE source = $1 AND partition = $2`, source, partition).Scan(&cursor, &epoch, &st.WindowEnd,
+		&st.Failures, &st.LastError, &st.BackfillTo, &st.BackfillDone)
 	if err != nil {
 		return st, fmt.Errorf("database: reading %s/%s's state: %w", source, partition, err)
 	}
@@ -44,6 +47,13 @@ type Progress struct {
 	WindowEnd                                                                        *time.Time
 	Received, Accepted, Ignored, Deduplicated, Malformed, Suppressed, AttrsLost, Dur int64
 	Newest                                                                           time.Time
+	// Position is how far the source has read, whether or not anything happened there.
+	Position *time.Time
+	// CaughtUp is when the source had nothing more to read, if it reached that.
+	CaughtUp *time.Time
+	// BackfillFrom and BackfillTo are set once, when a pass over history starts; BackfillDone ends it.
+	BackfillFrom, BackfillTo *time.Time
+	BackfillDone             *time.Time
 }
 
 // SaveProgress writes the position and counters in the batch's transaction.
@@ -61,10 +71,16 @@ func SaveProgress(ctx context.Context, tx pgx.Tx, source, partition string, p Pr
 		malformed = malformed + $12, suppressed = suppressed + $13, attrs_lost = attrs_lost + $14,
 		batches = batches + 1, last_batch_ms = $15, consecutive_failures = 0,
 		last_success_at = now(), last_attempt_at = now(),
-		newest_event_at = GREATEST(newest_event_at, $16)
+		newest_event_at = GREATEST(newest_event_at, $16),
+		position_at = COALESCE($17, position_at),
+		caught_up_at = COALESCE($18, caught_up_at),
+		backfill_from = COALESCE(backfill_from, $19),
+		backfill_to = COALESCE(backfill_to, $20),
+		backfill_done_at = COALESCE(backfill_done_at, $21)
 		WHERE source = $1 AND partition = $2`,
 		source, partition, p.SetCursor, ns(p.Cursor), ns(p.Epoch), p.WindowEnd, ns(p.Coverage),
-		p.Received, p.Accepted, p.Ignored, p.Deduplicated, p.Malformed, p.Suppressed, p.AttrsLost, p.Dur, newest)
+		p.Received, p.Accepted, p.Ignored, p.Deduplicated, p.Malformed, p.Suppressed, p.AttrsLost, p.Dur, newest,
+		p.Position, p.CaughtUp, p.BackfillFrom, p.BackfillTo, p.BackfillDone)
 	if err != nil {
 		return fmt.Errorf("database: saving %s/%s's position: %w", source, partition, err)
 	}

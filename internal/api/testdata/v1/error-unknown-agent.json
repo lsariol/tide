@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "not_found",
+      "message": "nothing has that ID"
+    }
+  },
+  "status": 404
+}

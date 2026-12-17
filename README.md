@@ -1,11 +1,15 @@
 # Tide
 
-Tide is a self-hosted, privacy-conscious analytics service for a small set of websites on one server: it reads request and event logs, works out visitors and sessions, and answers questions about them through a private, read-only API.
+Tide is a self-hosted, privacy-conscious analytics service for a small set of websites on one server: it reads request and event logs, works out visitors, sessions and the automated clients among them, and answers questions about them through a private, read-only API.
 
 ## Features
 
 - **No tracking script.** Tide reads what the services already log, through [Blackbox](https://github.com/lsariol/blackbox)'s log feed. Optionally it adds Cloudflare Access sign-in decisions and sampled Cloudflare security events. Nothing runs in visitors' browsers.
-- **One event per request.** A request seen both at the edge and at the origin becomes one event, matched by its Cloudflare Ray ID, method, path and time. Replays, restarts and overlapping polls never count anything twice.
+- **One event per request.** Each logged request becomes one event. Replays, restarts and overlapping polls never count anything twice.
+- **Automated traffic, named.** Each request's User-Agent says whether it came from a browser, an automated client (a crawler, an AI agent, a monitor, a command-line tool or a headless browser), other software, or nothing at all. About 85 known agents are named with their operator and purpose, and unknown ones that call themselves a bot are counted apart. Browser-like traffic isn't assumed to be human: it's only traffic that doesn't declare automation.
+- **Declared versus verified.** Anyone can copy a crawler's name. Where an operator publishes the addresses its agent uses (Google, Bing, OpenAI, Anthropic, Perplexity, Apple, DuckDuckGo and Common Crawl), Tide checks each request against that list and records it as verified or failed. Other agents stay unverified.
+- **Engagement apart from automation.** Page views, visitors and sessions in the engagement figures count browser-like traffic only. Every automated client has its own sessions, so a crawler on the same address as a person never joins or splits that person's visit. Visits that arrive from an AI service's link (ChatGPT, Perplexity, Claude, Gemini, Copilot and others) are counted as AI referrals.
+- **Cloudflare's edge view, kept apart.** With the Cloudflare analytics token, Tide also reads Cloudflare's hourly estimate of every request the zone served, cached ones included, from the analytics available on the Free plan. These estimates are reported beside the origin's counts and never added to them.
 - **Visitors without storing who they are.** A visitor is a keyed hash (HMAC-SHA256) of the client address within a fixed 90-day window, shown as an opaque label such as `Visitor #A82F…`. IDs never link across windows. Each request's address is kept in a table the API's read-only database role can't open. The one address behind each visitor is kept for the visitor detail endpoint, the only answer that shows it, and every read of it is audited.
 - **Sessions with their evidence.** A session continues within 15 minutes of activity. It extends to 60 minutes only on the same page, or with an observed referrer from the page before. Late events recompute the sessions they touch. Each step in a journey says whether it was observed (a referrer) or inferred (chronology).
 - **Honest coverage.** Every answer says which sources it rests on, whether they were current, sampled or failing, and which known gaps fall in its range. Unknown values are `null`, never zero.
@@ -19,9 +23,11 @@ One Go binary runs the API and the source workers in a single unprivileged conta
 | Source | What it adds | Capability |
 |---|---|---|
 | Blackbox log feed | Requests and custom events the services log, with blackboxlog's canonical `event=http action=request` fields. Hand-written request lines from allowlisted projects count as requests, but their copied address never defines a visitor. | Full, within Blackbox's retention |
+| Blackbox history pass | Reads the feed once more from its oldest line to classify requests stored by an earlier version of Tide from the User-Agent their line carried. Requests Blackbox no longer holds keep the coarser class they were stored with, marked `historical`. | Backfill |
 | Cloudflare Access logs | Sign-in decisions for protected applications, without user emails | Observed |
 | Cloudflare security events | Sampled firewall actions (`firewallEventsAdaptive`), each standing for `sample_interval` events | Sampled |
-| Cloudflare HTTP Logpush | Edge requests; designed and covered by fixtures, but with no receiver, so it stays off | Disabled |
+| Cloudflare edge traffic | Hourly estimates of every visitor request each zone served (`httpRequestsAdaptiveGroups`, `requestSource: "eyeball"`): host, path, status, cache status and the client's class and agent, with estimated requests and bytes. The User-Agent string itself isn't kept. On its first start Tide reads back as far as Cloudflare keeps (up to 29 days by default), then re-reads the recent hours as Cloudflare completes them. | Estimated |
+| Operators' address lists | The addresses Google, Bing, OpenAI, Anthropic, Perplexity, Apple, DuckDuckGo and Common Crawl publish for their agents, fetched over HTTPS once a day to verify agents. A list that fails keeps its last good copy. | Reference |
 
 Each source is optional and off until its settings and token are present. A failing source is reported as degraded or inaccessible, never as zero traffic, and doesn't stop the others. Tide saves each source's position in the same transaction as what it derived from it, so a crash rolls both back together. Only one instance ingests at a time: it holds a Postgres advisory lock, and every write checks a fencing generation.
 
@@ -40,10 +46,13 @@ Tide listens on port 4040 on its Docker network and is never published. It answe
 | `GET /healthz`, `GET /readyz` | Liveness, and whether the database, its schema and the read path are ready; no token |
 | `GET /v1/openapi.json` | The OpenAPI 3.1 description of every endpoint and type |
 | `GET /v1/status` | Source and lease health, gaps, storage level and what needs attention |
-| `GET /v1/sources` | Each source partition: position, durable and runtime counters, lag |
+| `GET /v1/sources` | Each source partition: position, delay, quiet time, backfill progress, durable and runtime counters |
 | `GET /v1/storage` | Database size by category, growth, projections and the oldest data |
-| `GET /v1/overview` | Requests, page views, visitors and sessions with the previous period, top projects and referrers, and a trend |
-| `GET /v1/traffic` | Requests per bucket, methods, status classes, edge and origin split, origin latency, bytes, audience and routes |
+| `GET /v1/overview` | Requests by traffic class, browser-like engagement (page views, visitors, sessions, pages per session, single-page ratio, median duration), automated traffic and its top agents, AI referrals and the edge estimate, each with the previous period where it applies, top projects and referrers, and a trend |
+| `GET /v1/traffic` | Requests per bucket, methods, status classes, traffic classes and how they were decided, origin latency, bytes, audience, routes, and the edge's estimate in full |
+| `GET /v1/agents` | Automated traffic: totals, verification, categories, operators, each named agent's requests, pages, errors, bytes and projects, unnamed bots by the name they declare, paths, projects, a trend and the edge estimate |
+| `GET /v1/agents/{id}` | One agent from the catalog: its counts, paths, projects, a trend, recent requests and its edge estimate |
+| `GET /v1/catalog` | The agents Tide recognizes, the categories, the AI services it counts referrals from, and each address list with its state |
 | `GET /v1/projects`, `GET /v1/projects/{id}` | Projects with their aliases, hosts and services, and one project's traffic and custom events |
 | `GET /v1/visitors`, `GET /v1/visitors/{id}` | Visitors active in a range, and one visitor's addresses and recent sessions |
 | `GET /v1/sessions`, `GET /v1/sessions/{id}` | Sessions that started in a range, and one session's timeline and transitions |
@@ -52,11 +61,20 @@ Tide listens on port 4040 on its Docker network and is never published. It answe
 | `GET /v1/transitions` | Directed moves between projects and hosts, observed versus inferred, and visitor overlap |
 | `GET /v1/security` | Access decisions and sampled security actions |
 
-Ranges are UTC and half-open, `[from, to)`, given as RFC 3339 times: seven days up to now by default (one day for `/v1/events`), and at most 366 days. Lists take `limit` (1 to 500) and an opaque `cursor`. Unknown parameters are refused. Every analytical answer has the same envelope:
+Ranges are UTC and half-open, `[from, to)`, given as RFC 3339 times: seven days up to now by default (one day for `/v1/events`), and at most 366 days. Lists take `limit` (1 to 500) and an opaque `cursor`. Unknown parameters are refused. `/v1/traffic`, `/v1/visitors` and `/v1/events` take these client filters; `/v1/sessions` takes `traffic` and `agent`, `/v1/agents` `category` and `verification`, and `/v1/agents/{id}` `verification`:
+
+| Parameter | Values |
+|---|---|
+| `traffic` | `browser_like` (everything not declaring automation), `browser`, `automated`, `other` or `unknown` |
+| `agent` | An agent ID from `/v1/catalog`, such as `gptbot` |
+| `category` | A category ID from `/v1/catalog`, or `ai` for the AI categories together |
+| `verification` | `verified`, `failed` or `unverified` |
+
+Every analytical answer has the same envelope:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "data": {},
   "range": { "from": "2026-03-02T00:00:00Z", "to": "2026-03-03T00:00:00Z" },
   "coverage": { "state": "partial", "sources": [], "gaps": [], "notes": [] },
@@ -64,7 +82,7 @@ Ranges are UTC and half-open, `[from, to)`, given as RFC 3339 times: seven days 
 }
 ```
 
-`coverage.state` is `complete_within_observed_scope`, `partial`, `sampled`, `unknown`, `disabled` or `stale`. A range spanning several 90-day windows counts `visitor_windows`, not visitors, since one person is a different visitor in each window. Errors are `{"error": {"code": "...", "message": "..."}}`, with one of these codes: `unauthorized` (401), `forbidden` (403), `unknown_parameter`, `invalid_parameter`, `invalid_range` or `invalid_cursor` (400), `not_found` (404), `method_not_allowed` (405), `rate_limited` (429, with `Retry-After`), and `unavailable` or `timeout` (503).
+`coverage.state` is `complete_within_observed_scope`, `partial`, `sampled`, `unknown`, `disabled` or `stale`. Edge estimates count as sampled. A range spanning several 90-day windows counts `visitor_windows`, not visitors, since one person is a different visitor in each window. Errors are `{"error": {"code": "...", "message": "..."}}`, with one of these codes: `unauthorized` (401), `forbidden` (403), `unknown_parameter`, `invalid_parameter`, `invalid_range` or `invalid_cursor` (400), `not_found` (404), `method_not_allowed` (405), `rate_limited` (429, with `Retry-After`), and `unavailable` or `timeout` (503).
 
 ### Identifiers and pagination
 
@@ -80,11 +98,14 @@ Ranges are UTC and half-open, `[from, to)`, given as RFC 3339 times: seven days 
 |---|---|
 | `ok` | Answering normally |
 | `degraded` | Its last attempts failed; `last_error` says why |
+| `behind` | Answering, but it last reached the newest data more than three poll intervals or five minutes ago, whichever is longer: it's catching up after an outage, or reading its history |
 | `stale` | No successful read for three poll intervals or five minutes, whichever is longer |
 | `unknown` | It has never answered; with `consecutive_failures` above zero it is failing, such as with a wrong token |
 | `disabled` | Left off in the settings. A source enabled in the settings without its token is also off, but its runtime state is `misconfigured` and it's listed in `attention`. |
 
-Example answers for every endpoint, every error and every coverage state are in [`internal/api/testdata/v1/`](internal/api/testdata/v1/). They're generated from a synthetic two-site journey and checked by the tests.
+A delay and a quiet period are told apart: `delay_seconds` is the time since the source last reached its newest data, and `seconds_since_newest_event` is only how long ago the newest event happened, which is long on a quiet night and says nothing about a fault. A source reading its history reports `backfill` with its range, position and progress, and isn't listed in `attention` as behind while it does. The history pass and the address lists never decide an answer's coverage.
+
+Example answers for every endpoint, every error and every coverage state are in [`internal/api/testdata/v1/`](internal/api/testdata/v1/). They're generated from a synthetic journey across three sites, with people, crawlers, an impersonator and a script, and checked by the tests.
 
 ## The CLI
 
@@ -98,9 +119,8 @@ docker exec -it tide /tide rebuild
 |---|---|
 | `serve` | Runs the API, the source workers and the storage checks |
 | `health` | The container's healthcheck. It fails until the server has migrated its database and opened its connections, then passes while the server answers. |
-| `rebuild [--apply]` | Derives events, visitors and sessions again from stored observations, under a lock that pauses ingestion. Without `--apply` it reports what would change and rolls back. |
+| `rebuild [--apply]` | Derives events, visitors and sessions again from stored observations, under a lock that pauses ingestion, verifying agents against the address lists last loaded. Without `--apply` it reports what would change and rolls back. |
 | `forget (--ip <address> \| --visitor <id>) [--apply]` | Deletes one address's observations, events, visitors and sessions, and records a keyed suppression so replays stay deleted. It reports counts, never the address. |
-| `probe` | Checks, read-only, what the Cloudflare tokens can read: plan, fields, retention and limits |
 | `version`, `help [command]` | Setup |
 
 `--apply` asks for confirmation, `(y/N)`; `--yes` skips it. Without a terminal, it refuses unless `--yes` is given.
@@ -163,9 +183,11 @@ Deployment values and secrets come from the environment:
 | `SHARED_TIDE_VISTA_TOKEN` | | The `vista` consumer's token: `analytics:read`, `visitor:detail` and `status:read`; off while empty |
 | `SHARED_TIDE_SONAR_TOKEN` | | The `sonar` consumer's token: `status:read`; off while empty |
 | `TIDE_CLOUDFLARE_ACCESS_TOKEN` | | A Cloudflare token with Access: Audit Logs Read, for the Access source |
-| `TIDE_CLOUDFLARE_ANALYTICS_TOKEN` | | A Cloudflare token with Zone Analytics Read on each configured zone, for security events, and Zone Read for `probe` to report the plan |
+| `TIDE_CLOUDFLARE_ANALYTICS_TOKEN` | | A Cloudflare token with Zone Analytics Read on each configured zone, for security events and edge traffic |
 
-Everything else is in the YAML settings file, which refuses unknown keys: the projects with their stable IDs, aliases and hosts, which projects' hand-written request lines are allowed, exclusions (addresses, user agents, paths), page-view classification, session thresholds, storage thresholds, merge tolerance, and each Cloudflare source's windows and limits. [`tide.example.yaml`](tide.example.yaml) lists every setting with its default. A change to how projects or hosts map takes effect for new data at once; `tide rebuild` applies it to what's stored.
+Everything else is in the YAML settings file, which refuses unknown keys: the projects with their stable IDs, aliases and hosts, which projects' hand-written request lines are allowed, exclusions (addresses, user agents, paths), page-view classification, session thresholds, storage thresholds, the Blackbox history pass, agent verification, the Cloudflare zones, and each Cloudflare source's windows and limits. [`tide.example.yaml`](tide.example.yaml) lists every setting with its default. A change to how projects or hosts map takes effect for new data at once; `tide rebuild` applies it to what's stored.
+
+Cloudflare's GraphQL Analytics API is shared by every token on an account, and Tide spaces its calls by `cloudflare.min_spacing` (1.1 seconds by default) and slows down near the hourly quota. The edge source reads at most 30 days in one query, never more than Cloudflare's 31-day retention, and up to 10,000 groups a query. A busy hour that fills a query is read again without paths, then, if still full, with its smallest groups left out; both are recorded as gaps. Agent verification needs outbound HTTPS to the operators' published lists; with `agents.verify: false` Tide makes no request beyond Blackbox and Cloudflare, and every agent stays unverified.
 
 ## Development
 
@@ -183,11 +205,11 @@ go test -race -count=1 ./...
 scripts/test-db.sh down
 ```
 
-`go test ./internal/api -run 'Journey|OpenAPI|Coverage|ErrorFixtures|SourceProblems' -update` rewrites the example answers after a deliberate change to the API. `TIDE_PERF=2000 TIDE_PERF_DAYS=30 go test ./internal/api -run Performance -v` measures ingestion and query times on synthetic traffic of 2,000 requests a day.
+`go test ./internal/api -run 'Journey|OpenAPI|Coverage|ErrorFixtures|SourceProblems' -update` rewrites the example answers after a deliberate change to the API. `TIDE_PERF=2000 TIDE_PERF_DAYS=30 go test ./internal/api -run Performance -v` measures ingestion and query times on synthetic traffic of 2,000 requests a day, a quarter of it automated, with a day of edge estimates for each day.
 
 ## Deployment
 
-`docker-compose.yml` is written for [Lighthouse](https://github.com/lsariol/lighthouse), which deploys each version tag. It expects an external Docker network named `spark` with Postgres and Blackbox on it, reads its secrets from the environment, and mounts the settings file read-only from the host. It passes every secret it names, both Cloudflare tokens included, so each must exist before a deployment, even while its source is off in the settings. The service carries the label `com.mobasity.group: app`, which tells monitoring it's an application rather than infrastructure the server depends on. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+`docker-compose.yml` is written for [Lighthouse](https://github.com/lsariol/lighthouse), which deploys each version tag. It expects an external Docker network named `spark` with Postgres and Blackbox on it, reads its secrets from the environment, and mounts the settings file read-only from the host. It passes every secret it names, both Cloudflare tokens included, so each must exist before a deployment, even while its source is off in the settings. The container needs outbound HTTPS to the operators' address lists while `agents.verify` is on. The service carries the label `com.mobasity.group: app`, which tells monitoring it's an application rather than infrastructure the server depends on. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

@@ -2,6 +2,35 @@
 
 All notable changes to Tide. Versions follow [semantic versioning](https://semver.org).
 
+## v0.1.0 (2026-12-17)
+
+Tells people apart from automated traffic. Tide now names the crawlers, AI agents and tools among its requests, verifies the ones that publish their addresses, measures engagement from browser-like traffic only, counts visits from AI services, and adds Cloudflare's estimate of everything the edge served. The API's schema version is now 2, and the settings file changes shape.
+
+### Added
+- **Traffic classes.** Each request is classified from its User-Agent as `browser`, `automated`, `other` or `unknown` (no User-Agent), and the basis of that decision is kept: `user_agent`, `historical` for requests stored before this version whose line Blackbox no longer holds, or `none`.
+- **A catalog of about 85 agents** with their operator, category and purpose: AI crawlers, AI search and assistant fetchers, search engines, SEO tools, link previewers, monitors, archives, security scanners, feed readers, HTTP clients and headless browsers. A client that calls itself a bot but isn't in the catalog is counted under `other_bot` by the name it declares.
+- **Verification against operators' published addresses.** Tide fetches Google's, Bing's, OpenAI's, Anthropic's, Perplexity's, Apple's, DuckDuckGo's and Common Crawl's lists over HTTPS once a day and records each request from a listed agent as `verified` or `failed`. Requests that arrive before a list has loaded are verified once it does. A list that fails to load keeps its last good copy and is reported.
+- **Sessions per client.** Each automated client has its own sessions, so a crawler or script on the same address as a person never joins or splits that person's visit. Sessions carry their traffic class, agent and AI referral.
+- **AI referrals**: sessions arriving from ChatGPT, Perplexity, Claude, Gemini, Copilot, Meta AI, Le Chat, DeepSeek, Grok, You.com, Phind, Poe and Duck.ai.
+- **Cloudflare edge traffic** from `httpRequestsAdaptiveGroups` on the Free plan, with the existing analytics token: hourly estimated requests and bytes by host, path, status, cache status, traffic class and agent, for every visitor request each zone served, cached ones included. On first start it reads back up to 29 days, then keeps the recent hours current as Cloudflare completes them. A full answer is split by hour, then read without paths, then truncated, and each loss is recorded as a gap. The estimates are reported beside origin counts and never added to them.
+- **A history pass over Blackbox's feed** that classifies requests stored by v0.0.x from the User-Agent their line carried, once, at a low priority, with its progress in `/v1/sources`.
+- **New endpoints**: `/v1/agents` and `/v1/agents/{id}` for automated traffic and one agent, and `/v1/catalog` for the agents, categories, AI services and address lists Tide knows.
+- **New filters**: `traffic`, `agent`, `category` and `verification` on traffic, visitors and events; `traffic` and `agent` on sessions; `category` and `verification` on agents.
+- **Source delay and backfill in `/v1/sources`**: `position_at`, `caught_up_at`, `delay_seconds`, `seconds_since_newest_event` and `backfill`, so a source that has fallen behind is told apart from a quiet one. A new state, `behind`, is listed in `attention` unless the source is reading its history.
+
+### Changed
+- **`/v1/overview`** reports requests by traffic class, then `engagement` (page views, visitors, sessions, pages per session, the single-page ratio and the median duration, all browser-like), `automated`, `ai_referrals` and `edge`. Page views, visitors and sessions in trends and project lists are browser-like too.
+- **`/v1/traffic`** reports traffic classes, the classification basis, origin bytes and the edge estimate in place of the edge and origin split.
+- **Events** carry a `client` object (traffic class, basis, browser, OS, agent, category, declared name and verification) and `referrer_ai_service`. A visitor's browser and OS come from its browser requests, never from a script on the same address.
+- **`tide rebuild`** verifies agents against the address lists last loaded, and compares classes, agents and verification in its report.
+- **Storage reports** have an `edge_traffic` category.
+
+### Breaking
+- **The API's `schema_version` is 2.** Fields moved or were removed: `page_views`, `visitors` and `sessions_started` in `/v1/overview` are now under `engagement`; `by_source` is gone from `/v1/traffic`; `classes` is gone from the traffic audience; events no longer have `origin_status`, `edge_status`, `merge_state` or `ip_conflict`; a visitor's client class is `traffic_class`; `lag_seconds` is replaced by `delay_seconds` in `/v1/sources`. The stored `bot` class is now `automated`.
+- **The settings file changes shape.** Zones move from `cloudflare.security.zones` to `cloudflare.zones`, and `min_spacing` from `cloudflare.security` to `cloudflare`; the zones are shared by the security and edge sources. `cloudflare.edge`, `agents` and `blackbox.history` are new. `merge` and `cloudflare.logpush` are removed. A settings file with the old keys is refused at start-up.
+- **The Logpush source and the edge and origin merge are removed.** Every event comes from one observation.
+- **`tide probe` is removed.** A token's permissions show in `/v1/status` once its source is on.
+
 ## v0.0.1 (2026-12-17)
 
 Prepares the Cloudflare sources for production. Nothing changes in how Tide ingests, stores or serves data.

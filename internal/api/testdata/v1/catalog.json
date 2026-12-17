@@ -1,0 +1,1166 @@
+{
+  "body": {
+    "coverage": {
+      "gaps": [],
+      "notes": [],
+      "sources": [
+        {
+          "capability": "full_within_scope",
+          "caught_up_at": "2026-03-02T14:59:55Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T14:00:00Z",
+          "note": "origin requests and events the services log, within Blackbox's retention",
+          "partition": "feed",
+          "source": "blackbox",
+          "state": "ok"
+        },
+        {
+          "capability": "observed",
+          "caught_up_at": "2026-03-02T14:59:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:40:00Z",
+          "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
+          "partition": "account",
+          "source": "cloudflare_access",
+          "state": "ok"
+        },
+        {
+          "capability": "sampled",
+          "caught_up_at": "2026-03-02T14:58:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:12:00Z",
+          "note": "sampled security actions: each stands for sample_interval events",
+          "partition": "zone-test",
+          "source": "cloudflare_security",
+          "state": "ok"
+        },
+        {
+          "capability": "estimated",
+          "caught_up_at": "2026-03-02T15:00:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T13:00:00Z",
+          "note": "every request Cloudflare served, estimated from samples; kept apart from origin counts",
+          "partition": "zone-test",
+          "source": "cloudflare_edge",
+          "state": "ok"
+        }
+      ],
+      "state": "complete_within_observed_scope"
+    },
+    "data": {
+      "agents": [
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "gptbot",
+          "name": "GPTBot",
+          "operator": "OpenAI",
+          "purpose": "Collects content to train OpenAI's models",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_assistant",
+          "id": "chatgpt-user",
+          "name": "ChatGPT-User",
+          "operator": "OpenAI",
+          "purpose": "Fetches pages a ChatGPT user asked about",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_search",
+          "id": "oai-searchbot",
+          "name": "OAI-SearchBot",
+          "operator": "OpenAI",
+          "purpose": "Indexes pages for ChatGPT search",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "claudebot",
+          "name": "ClaudeBot",
+          "operator": "Anthropic",
+          "purpose": "Collects content to train Anthropic's models",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_search",
+          "id": "claude-searchbot",
+          "name": "Claude-SearchBot",
+          "operator": "Anthropic",
+          "purpose": "Indexes pages for Claude's search",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_assistant",
+          "id": "claude-user",
+          "name": "Claude-User",
+          "operator": "Anthropic",
+          "purpose": "Fetches pages a Claude user asked about",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_search",
+          "id": "perplexitybot",
+          "name": "PerplexityBot",
+          "operator": "Perplexity",
+          "purpose": "Indexes pages for Perplexity's answers",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_assistant",
+          "id": "perplexity-user",
+          "name": "Perplexity-User",
+          "operator": "Perplexity",
+          "purpose": "Fetches pages a Perplexity user asked about",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "google-cloudvertexbot",
+          "name": "Google-CloudVertexBot",
+          "operator": "Google",
+          "purpose": "Crawls sites for Vertex AI agents their owners build",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "bytespider",
+          "name": "Bytespider",
+          "operator": "ByteDance",
+          "purpose": "Collects content for ByteDance's models",
+          "verifiable": false
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "ccbot",
+          "name": "CCBot",
+          "operator": "Common Crawl",
+          "purpose": "Builds Common Crawl's open web archive, widely used to train models",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "meta-externalagent",
+          "name": "Meta-ExternalAgent",
+          "operator": "Meta",
+          "purpose": "Collects content to train Meta's models",
+          "verifiable": false
+        },
+        {
+          "ai": true,
+          "category": "ai_assistant",
+          "id": "meta-externalfetcher",
+          "name": "Meta-ExternalFetcher",
+          "operator": "Meta",
+          "purpose": "Fetches pages a Meta AI user asked about",
+          "verifiable": false
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "facebookbot",
+          "name": "FacebookBot",
+          "operator": "Meta",
+          "purpose": "Collects content to train Meta's speech models",
+          "verifiable": false
+        },
+        {
+          "ai": true,
+          "category": "ai_search",
+          "id": "applebot",
+          "name": "Applebot",
+          "operator": "Apple",
+          "purpose": "Indexes pages for Siri, Spotlight and Apple Intelligence",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "amazonbot",
+          "name": "Amazonbot",
+          "operator": "Amazon",
+          "purpose": "Collects content for Alexa and Amazon's models",
+          "verifiable": false
+        },
+        {
+          "ai": true,
+          "category": "ai_assistant",
+          "id": "duckassistbot",
+          "name": "DuckAssistBot",
+          "operator": "DuckDuckGo",
+          "purpose": "Fetches pages for DuckAssist answers",
+          "verifiable": true
+        },
+        {
+          "ai": true,
+          "category": "ai_assistant",
+          "id": "mistralai-user",
+          "name": "MistralAI-User",
+          "operator": "Mistral",
+          "purpose": "Fetches pages a Le Chat user asked about",
+          "verifiable": false
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "cohere-ai",
+          "name": "cohere-ai",
+          "operator": "Cohere",
+          "purpose": "Fetches content for Cohere's models",
+          "verifiable": false
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "ai2bot",
+          "name": "AI2Bot",
+          "operator": "Allen Institute for AI",
+          "purpose": "Collects content to train open models",
+          "verifiable": false
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "diffbot",
+          "name": "Diffbot",
+          "operator": "Diffbot",
+          "purpose": "Extracts structured data for Diffbot's knowledge graph",
+          "verifiable": false
+        },
+        {
+          "ai": true,
+          "category": "ai_search",
+          "id": "youbot",
+          "name": "YouBot",
+          "operator": "You.com",
+          "purpose": "Indexes pages for You.com's AI search",
+          "verifiable": false
+        },
+        {
+          "ai": true,
+          "category": "ai_crawler",
+          "id": "timpibot",
+          "name": "Timpibot",
+          "operator": "Timpi",
+          "purpose": "Collects content for Timpi's index and models",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "googlebot-image",
+          "name": "Googlebot-Image",
+          "operator": "Google",
+          "purpose": "Indexes images for Google Images",
+          "verifiable": true
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "googlebot",
+          "name": "Googlebot",
+          "operator": "Google",
+          "purpose": "Indexes pages for Google Search",
+          "verifiable": true
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "google-inspectiontool",
+          "name": "Google-InspectionTool",
+          "operator": "Google",
+          "purpose": "Search Console's testing tools",
+          "verifiable": true
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "googleother",
+          "name": "GoogleOther",
+          "operator": "Google",
+          "purpose": "Google's general-purpose crawler for research and development",
+          "verifiable": true
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "adsbot-google",
+          "name": "AdsBot-Google",
+          "operator": "Google",
+          "purpose": "Checks the quality of ad landing pages",
+          "verifiable": true
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "mediapartners-google",
+          "name": "Mediapartners-Google",
+          "operator": "Google",
+          "purpose": "Crawls pages that show AdSense ads",
+          "verifiable": true
+        },
+        {
+          "ai": false,
+          "category": "feed_reader",
+          "id": "feedfetcher-google",
+          "name": "FeedFetcher-Google",
+          "operator": "Google",
+          "purpose": "Fetches feeds for Google News and others",
+          "verifiable": true
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "bingbot",
+          "name": "bingbot",
+          "operator": "Microsoft",
+          "purpose": "Indexes pages for Bing and Copilot",
+          "verifiable": true
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "duckduckbot",
+          "name": "DuckDuckBot",
+          "operator": "DuckDuckGo",
+          "purpose": "Indexes pages for DuckDuckGo",
+          "verifiable": true
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "yandexbot",
+          "name": "YandexBot",
+          "operator": "Yandex",
+          "purpose": "Indexes pages for Yandex",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "baiduspider",
+          "name": "Baiduspider",
+          "operator": "Baidu",
+          "purpose": "Indexes pages for Baidu",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "petalbot",
+          "name": "PetalBot",
+          "operator": "Huawei",
+          "purpose": "Indexes pages for Petal Search",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "seznambot",
+          "name": "SeznamBot",
+          "operator": "Seznam",
+          "purpose": "Indexes pages for Seznam",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "yahoo-slurp",
+          "name": "Yahoo! Slurp",
+          "operator": "Yahoo",
+          "purpose": "Indexes pages for Yahoo",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "search_engine",
+          "id": "mojeekbot",
+          "name": "MojeekBot",
+          "operator": "Mojeek",
+          "purpose": "Indexes pages for Mojeek",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "seo",
+          "id": "ahrefsbot",
+          "name": "AhrefsBot",
+          "operator": "Ahrefs",
+          "purpose": "Builds Ahrefs' link index",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "seo",
+          "id": "semrushbot",
+          "name": "SemrushBot",
+          "operator": "Semrush",
+          "purpose": "Builds Semrush's link index",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "seo",
+          "id": "mj12bot",
+          "name": "MJ12bot",
+          "operator": "Majestic",
+          "purpose": "Builds Majestic's link index",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "seo",
+          "id": "dotbot",
+          "name": "DotBot",
+          "operator": "Moz",
+          "purpose": "Builds Moz's link index",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "seo",
+          "id": "dataforseobot",
+          "name": "DataForSeoBot",
+          "operator": "DataForSEO",
+          "purpose": "Collects SEO data",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "seo",
+          "id": "blexbot",
+          "name": "BLEXBot",
+          "operator": "WebMeUp",
+          "purpose": "Builds a backlink index",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "seo",
+          "id": "barkrowler",
+          "name": "Barkrowler",
+          "operator": "Babbar",
+          "purpose": "Builds an SEO graph of the web",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "social_preview",
+          "id": "facebookexternalhit",
+          "name": "facebookexternalhit",
+          "operator": "Meta",
+          "purpose": "Builds link previews on Facebook, Instagram and WhatsApp",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "social_preview",
+          "id": "twitterbot",
+          "name": "Twitterbot",
+          "operator": "X",
+          "purpose": "Builds link previews on X",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "social_preview",
+          "id": "linkedinbot",
+          "name": "LinkedInBot",
+          "operator": "LinkedIn",
+          "purpose": "Builds link previews on LinkedIn",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "social_preview",
+          "id": "slackbot",
+          "name": "Slackbot",
+          "operator": "Slack",
+          "purpose": "Builds link previews in Slack",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "social_preview",
+          "id": "discordbot",
+          "name": "Discordbot",
+          "operator": "Discord",
+          "purpose": "Builds link previews in Discord",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "social_preview",
+          "id": "telegrambot",
+          "name": "TelegramBot",
+          "operator": "Telegram",
+          "purpose": "Builds link previews in Telegram",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "social_preview",
+          "id": "whatsapp",
+          "name": "WhatsApp",
+          "operator": "Meta",
+          "purpose": "Builds link previews in WhatsApp",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "social_preview",
+          "id": "redditbot",
+          "name": "redditbot",
+          "operator": "Reddit",
+          "purpose": "Builds link previews on Reddit",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "social_preview",
+          "id": "pinterestbot",
+          "name": "Pinterestbot",
+          "operator": "Pinterest",
+          "purpose": "Builds pins from pages",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "social_preview",
+          "id": "embedly",
+          "name": "Embedly",
+          "operator": "Medium",
+          "purpose": "Builds link previews for Embedly's customers",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "monitoring",
+          "id": "uptimerobot",
+          "name": "UptimeRobot",
+          "operator": "UptimeRobot",
+          "purpose": "Checks that a site is up",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "monitoring",
+          "id": "pingdom",
+          "name": "Pingdom",
+          "operator": "SolarWinds",
+          "purpose": "Checks that a site is up",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "monitoring",
+          "id": "better-uptime",
+          "name": "Better Stack",
+          "operator": "Better Stack",
+          "purpose": "Checks that a site is up",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "archiver",
+          "id": "archive-org",
+          "name": "Internet Archive",
+          "operator": "Internet Archive",
+          "purpose": "Saves pages to the Wayback Machine",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "security_scanner",
+          "id": "censys",
+          "name": "CensysInspect",
+          "operator": "Censys",
+          "purpose": "Scans the internet for exposed services",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "security_scanner",
+          "id": "expanse",
+          "name": "Expanse",
+          "operator": "Palo Alto Networks",
+          "purpose": "Scans the internet for exposed services",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "security_scanner",
+          "id": "internetmeasurement",
+          "name": "InternetMeasurement",
+          "operator": "Driftnet",
+          "purpose": "Scans the internet for exposed services",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "security_scanner",
+          "id": "zgrab",
+          "name": "zgrab",
+          "operator": null,
+          "purpose": "An internet-wide scanning tool",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "security_scanner",
+          "id": "nmap",
+          "name": "Nmap",
+          "operator": null,
+          "purpose": "A network scanning tool",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "security_scanner",
+          "id": "masscan",
+          "name": "masscan",
+          "operator": null,
+          "purpose": "An internet-wide scanning tool",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "feed_reader",
+          "id": "feedly",
+          "name": "Feedly",
+          "operator": "Feedly",
+          "purpose": "Fetches feeds for Feedly's readers",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "feed_reader",
+          "id": "inoreader",
+          "name": "Inoreader",
+          "operator": "Inoreader",
+          "purpose": "Fetches feeds for Inoreader's readers",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "feed_reader",
+          "id": "newsblur",
+          "name": "NewsBlur",
+          "operator": "NewsBlur",
+          "purpose": "Fetches feeds for NewsBlur's readers",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "feed_reader",
+          "id": "feedbin",
+          "name": "Feedbin",
+          "operator": "Feedbin",
+          "purpose": "Fetches feeds for Feedbin's readers",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "headless_browser",
+          "id": "headless-chrome",
+          "name": "HeadlessChrome",
+          "operator": null,
+          "purpose": "Chrome driven by a program, such as Puppeteer or Playwright",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "headless_browser",
+          "id": "phantomjs",
+          "name": "PhantomJS",
+          "operator": null,
+          "purpose": "A scriptable headless browser",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "curl",
+          "name": "curl",
+          "operator": null,
+          "purpose": "A command-line HTTP client",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "wget",
+          "name": "Wget",
+          "operator": null,
+          "purpose": "A command-line HTTP client",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "python-requests",
+          "name": "python-requests",
+          "operator": null,
+          "purpose": "A Python HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "python-httpx",
+          "name": "python-httpx",
+          "operator": null,
+          "purpose": "A Python HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "aiohttp",
+          "name": "aiohttp",
+          "operator": null,
+          "purpose": "A Python HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "python-urllib",
+          "name": "Python-urllib",
+          "operator": null,
+          "purpose": "Python's built-in HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "scrapy",
+          "name": "Scrapy",
+          "operator": null,
+          "purpose": "A Python scraping framework",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "go-http-client",
+          "name": "Go-http-client",
+          "operator": null,
+          "purpose": "Go's built-in HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "okhttp",
+          "name": "okhttp",
+          "operator": null,
+          "purpose": "A Java and Kotlin HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "apache-httpclient",
+          "name": "Apache-HttpClient",
+          "operator": null,
+          "purpose": "A Java HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "java",
+          "name": "Java",
+          "operator": null,
+          "purpose": "Java's built-in HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "axios",
+          "name": "axios",
+          "operator": null,
+          "purpose": "A JavaScript HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "node-fetch",
+          "name": "node-fetch",
+          "operator": null,
+          "purpose": "A JavaScript HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "libwww-perl",
+          "name": "libwww-perl",
+          "operator": null,
+          "purpose": "A Perl HTTP library",
+          "verifiable": false
+        },
+        {
+          "ai": false,
+          "category": "http_client",
+          "id": "postman",
+          "name": "PostmanRuntime",
+          "operator": "Postman",
+          "purpose": "An API testing tool",
+          "verifiable": false
+        }
+      ],
+      "ai_services": [
+        {
+          "hosts": [
+            "chatgpt.com",
+            "chat.openai.com"
+          ],
+          "id": "chatgpt",
+          "name": "ChatGPT",
+          "operator": "OpenAI"
+        },
+        {
+          "hosts": [
+            "perplexity.ai"
+          ],
+          "id": "perplexity",
+          "name": "Perplexity",
+          "operator": "Perplexity"
+        },
+        {
+          "hosts": [
+            "claude.ai"
+          ],
+          "id": "claude",
+          "name": "Claude",
+          "operator": "Anthropic"
+        },
+        {
+          "hosts": [
+            "gemini.google.com",
+            "bard.google.com"
+          ],
+          "id": "gemini",
+          "name": "Gemini",
+          "operator": "Google"
+        },
+        {
+          "hosts": [
+            "copilot.microsoft.com",
+            "copilot.cloud.microsoft"
+          ],
+          "id": "copilot",
+          "name": "Microsoft Copilot",
+          "operator": "Microsoft"
+        },
+        {
+          "hosts": [
+            "meta.ai"
+          ],
+          "id": "meta-ai",
+          "name": "Meta AI",
+          "operator": "Meta"
+        },
+        {
+          "hosts": [
+            "chat.mistral.ai"
+          ],
+          "id": "le-chat",
+          "name": "Le Chat",
+          "operator": "Mistral"
+        },
+        {
+          "hosts": [
+            "chat.deepseek.com"
+          ],
+          "id": "deepseek",
+          "name": "DeepSeek",
+          "operator": "DeepSeek"
+        },
+        {
+          "hosts": [
+            "grok.com"
+          ],
+          "id": "grok",
+          "name": "Grok",
+          "operator": "xAI"
+        },
+        {
+          "hosts": [
+            "you.com"
+          ],
+          "id": "you",
+          "name": "You.com",
+          "operator": "You.com"
+        },
+        {
+          "hosts": [
+            "phind.com"
+          ],
+          "id": "phind",
+          "name": "Phind",
+          "operator": "Phind"
+        },
+        {
+          "hosts": [
+            "poe.com"
+          ],
+          "id": "poe",
+          "name": "Poe",
+          "operator": "Quora"
+        },
+        {
+          "hosts": [
+            "duck.ai"
+          ],
+          "id": "duck-ai",
+          "name": "Duck.ai",
+          "operator": "DuckDuckGo"
+        }
+      ],
+      "categories": [
+        {
+          "ai": true,
+          "description": "Collects content to train AI models",
+          "id": "ai_crawler"
+        },
+        {
+          "ai": true,
+          "description": "Indexes content for AI search answers",
+          "id": "ai_search"
+        },
+        {
+          "ai": true,
+          "description": "Fetches a page because a person asked an AI assistant",
+          "id": "ai_assistant"
+        },
+        {
+          "ai": false,
+          "description": "A search engine's crawler",
+          "id": "search_engine"
+        },
+        {
+          "ai": false,
+          "description": "SEO and marketing crawlers",
+          "id": "seo"
+        },
+        {
+          "ai": false,
+          "description": "Builds link previews for chat and social apps",
+          "id": "social_preview"
+        },
+        {
+          "ai": false,
+          "description": "Uptime and performance monitors",
+          "id": "monitoring"
+        },
+        {
+          "ai": false,
+          "description": "Web archives",
+          "id": "archiver"
+        },
+        {
+          "ai": false,
+          "description": "Internet-wide security scanners",
+          "id": "security_scanner"
+        },
+        {
+          "ai": false,
+          "description": "RSS and Atom feed readers",
+          "id": "feed_reader"
+        },
+        {
+          "ai": false,
+          "description": "Command-line tools and programming libraries",
+          "id": "http_client"
+        },
+        {
+          "ai": false,
+          "description": "A browser driven by a program",
+          "id": "headless_browser"
+        },
+        {
+          "ai": false,
+          "description": "Declares itself a bot, crawler or spider but isn't in the catalog",
+          "id": "other_bot"
+        }
+      ],
+      "notes": [
+        "agents are recognized by the name their User-Agent declares; anyone can copy it, so verification checks the address against the operator's published list",
+        "an agent without a published list can't be verified: its requests stay unverified"
+      ],
+      "verification_lists": [
+        {
+          "agents": [
+            "google-cloudvertexbot",
+            "googlebot-image",
+            "googlebot",
+            "google-inspectiontool",
+            "googleother"
+          ],
+          "id": "google-common",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "Google",
+          "prefixes": 0,
+          "url": "https://developers.google.com/static/search/apis/ipranges/googlebot.json"
+        },
+        {
+          "agents": [
+            "adsbot-google",
+            "mediapartners-google"
+          ],
+          "id": "google-special",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "Google",
+          "prefixes": 0,
+          "url": "https://developers.google.com/static/search/apis/ipranges/special-crawlers.json"
+        },
+        {
+          "agents": [
+            "feedfetcher-google"
+          ],
+          "id": "google-user",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "Google",
+          "prefixes": 0,
+          "url": "https://developers.google.com/static/search/apis/ipranges/user-triggered-fetchers.json"
+        },
+        {
+          "agents": [
+            "bingbot"
+          ],
+          "id": "bing",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "Microsoft",
+          "prefixes": 0,
+          "url": "https://www.bing.com/toolbox/bingbot.json"
+        },
+        {
+          "agents": [
+            "gptbot"
+          ],
+          "id": "openai-gptbot",
+          "last_error": null,
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "operator": "OpenAI",
+          "prefixes": 1,
+          "url": "https://openai.com/gptbot.json"
+        },
+        {
+          "agents": [
+            "oai-searchbot"
+          ],
+          "id": "openai-searchbot",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "OpenAI",
+          "prefixes": 0,
+          "url": "https://openai.com/searchbot.json"
+        },
+        {
+          "agents": [
+            "chatgpt-user"
+          ],
+          "id": "openai-chatgpt-user",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "OpenAI",
+          "prefixes": 0,
+          "url": "https://openai.com/chatgpt-user.json"
+        },
+        {
+          "agents": [
+            "claudebot",
+            "claude-searchbot",
+            "claude-user"
+          ],
+          "id": "anthropic",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "Anthropic",
+          "prefixes": 0,
+          "url": "https://claude.com/crawling/bots.json"
+        },
+        {
+          "agents": [
+            "perplexitybot"
+          ],
+          "id": "perplexity-bot",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "Perplexity",
+          "prefixes": 0,
+          "url": "https://www.perplexity.ai/perplexitybot.json"
+        },
+        {
+          "agents": [
+            "perplexity-user"
+          ],
+          "id": "perplexity-user",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "Perplexity",
+          "prefixes": 0,
+          "url": "https://www.perplexity.ai/perplexity-user.json"
+        },
+        {
+          "agents": [
+            "applebot"
+          ],
+          "id": "apple",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "Apple",
+          "prefixes": 0,
+          "url": "https://search.developer.apple.com/applebot.json"
+        },
+        {
+          "agents": [
+            "duckassistbot",
+            "duckduckbot"
+          ],
+          "id": "duckduckgo",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "DuckDuckGo",
+          "prefixes": 0,
+          "url": "https://duckduckgo.com/duckduckbot.json"
+        },
+        {
+          "agents": [
+            "ccbot"
+          ],
+          "id": "commoncrawl",
+          "last_error": null,
+          "last_success_at": null,
+          "operator": "Common Crawl",
+          "prefixes": 0,
+          "url": "https://index.commoncrawl.org/ccbot.json"
+        }
+      ]
+    },
+    "generated_at": "2026-03-02T15:00:00Z",
+    "range": null,
+    "schema_version": 2
+  },
+  "status": 200
+}

@@ -16,9 +16,11 @@ func (e *Engine) VisitorDetail(ctx context.Context, id string) (VisitorDetail, e
 	v := &d.Visitor
 	err := e.DB.QueryRow(ctx, `SELECT v.id, v.epoch, v.first_seen, v.last_seen, v.events, v.page_views, v.sessions,
 		COALESCE((SELECT array_agg(DISTINCT project_id) FROM tide.events WHERE visitor_id = v.id AND project_id IS NOT NULL), '{}'),
+		COALESCE((SELECT array_agg(DISTINCT ua_class) FROM tide.events WHERE visitor_id = v.id AND ua_class IS NOT NULL), '{}'),
+		COALESCE((SELECT array_agg(DISTINCT agent_id) FROM tide.events WHERE visitor_id = v.id AND agent_id IS NOT NULL), '{}'),
 		v.ua_class, v.ua_browser, v.ua_os, v.country FROM tide.visitors v WHERE v.id = $1`, id).Scan(
 		&v.ID, &v.Window, &v.FirstSeen, &v.LastSeen, &v.Events, &v.PageViews, &v.Sessions, &v.Projects,
-		&v.Client.Class, &v.Client.Browser, &v.Client.OS, &v.Client.Country)
+		&v.Classes, &v.Agents, &v.Client.Class, &v.Client.Browser, &v.Client.OS, &v.Client.Country)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, ErrNotFound
 	}
@@ -46,17 +48,19 @@ func (e *Engine) VisitorDetail(ctx context.Context, id string) (VisitorDetail, e
 	if d.Sessions, err = e.sessions(ctx, sw, "", 50); err != nil {
 		return d, err
 	}
-	d.Note = "A visitor is one client address within one 90-day window: not a verified person. Shared addresses, VPNs and NAT join people; changing addresses split them."
+	d.Note = "A visitor is one client address within one 90-day window: not a verified person. Shared addresses, VPNs and NAT join people; changing addresses split them. An automated client on the address gets sessions of its own."
 	return d, nil
 }
 
 const sessionColumns = `s.id, s.visitor_id, s.started_at, s.ended_at, s.events, s.page_views, s.is_returning,
-	s.entry_project, s.entry_host, s.entry_path, s.exit_project, s.exit_host, s.exit_path, s.referrer, s.projects`
+	s.entry_project, s.entry_host, s.entry_path, s.exit_project, s.exit_host, s.exit_path, s.referrer, s.referrer_service, s.projects,
+	s.traffic_class, s.agent_id`
 
 func scanSession(r pgx.CollectableRow) (SessionSummary, error) {
 	var s SessionSummary
 	err := r.Scan(&s.ID, &s.VisitorID, &s.Start, &s.End, &s.Events, &s.PageViews, &s.Returning,
-		&s.Entry.Project, &s.Entry.Host, &s.Entry.Path, &s.Exit.Project, &s.Exit.Host, &s.Exit.Path, &s.Referrer, &s.Projects)
+		&s.Entry.Project, &s.Entry.Host, &s.Entry.Path, &s.Exit.Project, &s.Exit.Host, &s.Exit.Path, &s.Referrer, &s.AIService, &s.Projects,
+		&s.Class, &s.Agent)
 	s.Start, s.End = s.Start.UTC(), s.End.UTC()
 	s.DurationS = int64(s.End.Sub(s.Start).Seconds())
 	s.VisitorLabel = domain.VisitorLabel(s.VisitorID)
@@ -204,19 +208,23 @@ func (e *Engine) Events(ctx context.Context, f Filter) (List[Event], error) {
 	return out, e.attachRefs(ctx, out.Items)
 }
 
-// Referrals are referrers, landing pages and sessions without a referrer.
+// Referrals are referrers, landing pages and sessions without a referrer, for browser-like traffic.
 func (e *Engine) Referrals(ctx context.Context, f Filter) (Referrals, error) {
 	var r Referrals
 	var err error
+	if r.AI, err = e.aiReferrals(ctx, f); err != nil {
+		return r, err
+	}
 	if r.External, err = e.externalReferrers(ctx, f, 50); err != nil {
 		return r, err
 	}
 	w := eventWhere(f, f.From, f.To)
-	w.add("e.is_page_view AND e.referrer_host IS NOT NULL AND (e.referrer_host = e.host OR e.referrer_host IN " + knownHosts + ")")
+	w.add(pageView + " AND e.referrer_host IS NOT NULL AND (e.referrer_host = e.host OR e.referrer_host IN " + knownHosts + ")")
 	if r.Internal, err = e.named(ctx, `SELECT e.referrer_host, count(*) FROM tide.events e WHERE `+w.sql()+` GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 50`, w.args...); err != nil {
 		return r, err
 	}
 	sw := sessionWhere(f, f.From, f.To)
+	sw.add("s.client_group = 'h'")
 	if err := e.DB.QueryRow(ctx, `SELECT count(*) FROM tide.sessions s WHERE `+sw.sql()+` AND s.referrer IS NULL`, sw.args...).Scan(&r.DirectUnknown); err != nil {
 		return r, fmt.Errorf("database: counting direct sessions: %w", err)
 	}
@@ -235,11 +243,11 @@ func (e *Engine) Referrals(ctx context.Context, f Filter) (Referrals, error) {
 	return r, err
 }
 
-// Transitions are directed moves between projects or hosts within sessions, and shared visitors.
+// Transitions are directed moves between projects or hosts within browser-like sessions, and shared visitors.
 func (e *Engine) Transitions(ctx context.Context, f Filter) (Transitions, error) {
 	var t Transitions
 	w := eventWhere(f, f.From, f.To)
-	w.add("e.session_id IS NOT NULL AND e.is_page_view")
+	w.add("e.session_id IS NOT NULL AND " + pageView)
 	rows, err := e.DB.Query(ctx, `WITH pv AS (
 		  SELECT e.project_id, e.host, e.path, e.referrer_host, e.referrer_path,
 		         lag(e.project_id) OVER w AS p_project, lag(e.host) OVER w AS p_host, lag(e.path) OVER w AS p_path,
@@ -266,7 +274,7 @@ func (e *Engine) Transitions(ctx context.Context, f Filter) (Transitions, error)
 		t.Flows = []Flow{}
 	}
 	ow := eventWhere(Filter{}, f.From, f.To)
-	ow.add("e.visitor_id IS NOT NULL AND e.project_id IS NOT NULL AND e.meaningful AND e.excluded IS NULL")
+	ow.add("e.visitor_id IS NOT NULL AND e.project_id IS NOT NULL AND e.meaningful AND e.excluded IS NULL AND " + browserLike)
 	rows, err = e.DB.Query(ctx, `WITH vp AS (SELECT DISTINCT e.visitor_id, e.project_id FROM tide.events e WHERE `+ow.sql()+`)
 		SELECT a.project_id, b.project_id, count(*) FROM vp a JOIN vp b ON a.visitor_id = b.visitor_id AND a.project_id < b.project_id
 		GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2 LIMIT 50`, ow.args...)

@@ -14,6 +14,7 @@
     "sources": [
       {
         "capability": "full_within_scope",
+        "caught_up_at": "2026-03-02T14:59:55Z",
         "last_success_at": "2026-03-02T14:59:30Z",
         "newest_event_at": "2026-03-02T14:00:00Z",
         "note": "origin requests and events the services log, within Blackbox's retention",
@@ -23,6 +24,7 @@
       },
       {
         "capability": "observed",
+        "caught_up_at": "2026-03-02T14:59:00Z",
         "last_success_at": "2026-03-02T14:59:30Z",
         "newest_event_at": "2026-03-02T12:40:00Z",
         "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
@@ -32,6 +34,7 @@
       },
       {
         "capability": "sampled",
+        "caught_up_at": "2026-03-02T14:58:00Z",
         "last_success_at": "2026-03-02T14:59:30Z",
         "newest_event_at": "2026-03-02T12:12:00Z",
         "note": "sampled security actions: each stands for sample_interval events",
@@ -40,13 +43,14 @@
         "state": "ok"
       },
       {
-        "capability": "disabled",
-        "last_success_at": null,
-        "newest_event_at": null,
-        "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
-        "partition": "http_requests",
-        "source": "cloudflare_logpush",
-        "state": "disabled"
+        "capability": "estimated",
+        "caught_up_at": "2026-03-02T15:00:00Z",
+        "last_success_at": "2026-03-02T14:59:30Z",
+        "newest_event_at": "2026-03-02T13:00:00Z",
+        "note": "every request Cloudflare served, estimated from samples; kept apart from origin counts",
+        "partition": "zone-test",
+        "source": "cloudflare_edge",
+        "state": "ok"
       }
     ],
     "state": "partial"

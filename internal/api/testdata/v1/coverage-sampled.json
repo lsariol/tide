@@ -5,6 +5,7 @@
     "sources": [
       {
         "capability": "sampled",
+        "caught_up_at": "2026-03-02T14:58:00Z",
         "last_success_at": "2026-03-02T14:59:30Z",
         "newest_event_at": "2026-03-02T12:12:00Z",
         "note": "sampled security actions: each stands for sample_interval events",

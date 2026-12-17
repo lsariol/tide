@@ -6,6 +6,7 @@
       "sources": [
         {
           "capability": "full_within_scope",
+          "caught_up_at": "2026-03-02T14:59:55Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T14:00:00Z",
           "note": "origin requests and events the services log, within Blackbox's retention",
@@ -15,6 +16,7 @@
         },
         {
           "capability": "observed",
+          "caught_up_at": "2026-03-02T14:59:00Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T12:40:00Z",
           "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
@@ -24,6 +26,7 @@
         },
         {
           "capability": "sampled",
+          "caught_up_at": "2026-03-02T14:58:00Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T12:12:00Z",
           "note": "sampled security actions: each stands for sample_interval events",
@@ -32,13 +35,14 @@
           "state": "ok"
         },
         {
-          "capability": "disabled",
-          "last_success_at": null,
-          "newest_event_at": null,
-          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
-          "partition": "http_requests",
-          "source": "cloudflare_logpush",
-          "state": "disabled"
+          "capability": "estimated",
+          "caught_up_at": "2026-03-02T15:00:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T13:00:00Z",
+          "note": "every request Cloudflare served, estimated from samples; kept apart from origin counts",
+          "partition": "zone-test",
+          "source": "cloudflare_edge",
+          "state": "ok"
         }
       ],
       "state": "complete_within_observed_scope"
@@ -51,18 +55,21 @@
           "last_seen": "2026-03-02T14:00:00Z"
         }
       ],
+      "agents": [
+        "curl"
+      ],
       "client": {
         "browser": "firefox",
-        "class": "browser",
         "country": "NL",
-        "os": "linux"
+        "os": "linux",
+        "traffic_class": "browser"
       },
-      "events": 13,
+      "events": 14,
       "first_seen": "2026-03-02T12:00:00Z",
       "id": "307e7f1b1c824354f6883bd4bb2feded",
       "label": "Visitor #307E…",
       "last_seen": "2026-03-02T14:00:00Z",
-      "note": "A visitor is one client address within one 90-day window: not a verified person. Shared addresses, VPNs and NAT join people; changing addresses split them.",
+      "note": "A visitor is one client address within one 90-day window: not a verified person. Shared addresses, VPNs and NAT join people; changing addresses split them. An automated client on the address gets sessions of its own.",
       "page_views": 7,
       "projects": [
         "example-site",
@@ -71,6 +78,7 @@
       ],
       "recent_sessions": [
         {
+          "agent": null,
           "ended_at": "2026-03-02T14:00:00Z",
           "entry": {
             "host": "personal.example.com",
@@ -90,12 +98,43 @@
             "personal-site"
           ],
           "referrer": null,
+          "referrer_ai_service": null,
           "returning": true,
           "started_at": "2026-03-02T14:00:00Z",
+          "traffic_class": "browser",
           "visitor_id": "307e7f1b1c824354f6883bd4bb2feded",
           "visitor_label": "Visitor #307E…"
         },
         {
+          "agent": "curl",
+          "ended_at": "2026-03-02T12:04:00Z",
+          "entry": {
+            "host": "personal.example.com",
+            "path": "/api/status",
+            "project": "personal-site"
+          },
+          "events": 1,
+          "exit": {
+            "host": "personal.example.com",
+            "path": "/api/status",
+            "project": "personal-site"
+          },
+          "id": "8b81b6e4ea0ddf0d7b41ed1cf196d570",
+          "observed_duration_s": 0,
+          "page_views": 0,
+          "projects": [
+            "personal-site"
+          ],
+          "referrer": null,
+          "referrer_ai_service": null,
+          "returning": false,
+          "started_at": "2026-03-02T12:04:00Z",
+          "traffic_class": "automated",
+          "visitor_id": "307e7f1b1c824354f6883bd4bb2feded",
+          "visitor_label": "Visitor #307E…"
+        },
+        {
+          "agent": null,
           "ended_at": "2026-03-02T12:33:00Z",
           "entry": {
             "host": "personal.example.com",
@@ -117,19 +156,26 @@
             "status-site"
           ],
           "referrer": null,
+          "referrer_ai_service": null,
           "returning": false,
           "started_at": "2026-03-02T12:00:00Z",
+          "traffic_class": "browser",
           "visitor_id": "307e7f1b1c824354f6883bd4bb2feded",
           "visitor_label": "Visitor #307E…"
         }
       ],
-      "sessions": 2,
+      "sessions": 3,
+      "traffic_classes": [
+        "automated",
+        "browser",
+        "unknown"
+      ],
       "window": 227,
       "window_end": "2026-03-08T00:00:00Z"
     },
     "generated_at": "2026-03-02T15:00:00Z",
     "range": null,
-    "schema_version": 1
+    "schema_version": 2
   },
   "status": 200
 }

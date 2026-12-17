@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/lsariol/tide/internal/config"
 	"github.com/lsariol/tide/internal/domain"
 	"github.com/lsariol/tide/internal/health"
+	"github.com/lsariol/tide/internal/ingest"
 	"github.com/lsariol/tide/internal/testdb"
 	"github.com/lsariol/tide/internal/testjourney"
 )
@@ -35,8 +37,12 @@ var journeySources = []analytics.SourceInfo{
 		Note: "Access sign-in decisions; Cloudflare doesn't state this log's retention"},
 	{Source: domain.SourceSecurity, Partition: "zone-test", Capability: "sampled", PollInterval: time.Minute,
 		Note: "sampled security actions: each stands for sample_interval events"},
-	{Source: domain.SourceLogpush, Partition: "http_requests", Capability: "disabled",
-		Note: "HTTP Logpush is off: no receiver until a destination and a spending cap are approved"},
+	{Source: domain.SourceEdge, Partition: "zone-test", Capability: "estimated", PollInterval: 15 * time.Minute,
+		Note: "every request Cloudflare served, estimated from samples; kept apart from origin counts"},
+	{Source: ingest.SourceVerification, Partition: "openai-gptbot", Capability: analytics.CapabilityReference, PollInterval: 24 * time.Hour,
+		Auxiliary: true, Note: "published addresses of OpenAI"},
+	{Source: ingest.SourceVerification, Partition: "anthropic", Capability: analytics.CapabilityReference, PollInterval: 24 * time.Hour,
+		Auxiliary: true, Note: "published addresses of Anthropic"},
 }
 
 type journeyAPI struct {
@@ -53,7 +59,7 @@ func newJourneyAPI(t *testing.T) *journeyAPI {
 	now := func() time.Time { return testdb.JourneyNow }
 	engine := &analytics.Engine{DB: l.DB.Store.Read, Now: now, Sources: journeySources}
 	srv, err := New(Options{
-		Engine: engine, Health: reg, Storage: config.Default().Storage, Version: "v0.0.0", Now: now,
+		Engine: engine, Health: reg, Storage: config.Default().Storage, Version: "v0.0.0", Now: now, Verify: true,
 		Getenv:    tokens(map[string]string{"SHARED_TIDE_VISTA_TOKEN": vistaToken, "SHARED_TIDE_SONAR_TOKEN": sonarToken}),
 		Ready:     l.DB.Store.Ready,
 		Available: func() bool { return true },
@@ -84,8 +90,8 @@ func (j *journeyAPI) get(t *testing.T, path, token string) (int, map[string]any,
 // volatile are the values that differ between runs: sizes, timings and process counters.
 var volatile = map[string]any{
 	"database_bytes": 9_500_000, "api": map[string]any{"requests": 40, "errors_5xx": 0, "rate_limited": 0, "p50_ms": 2.1, "p95_ms": 7.8},
-	"last_batch_ms": 3, "category_bytes": map[string]any{"events": 196608, "observations": 229376, "observation_ips": 57344, "sessions": 73728, "visitors": 65536, "visitor_ips": 57344, "gaps": 32768, "storage_samples": 32768, "access_audit": 24576, "other": 393216},
-	"estimated_rows":         map[string]any{"events": 22, "observations": 23, "observation_ips": 22, "sessions": 4, "visitors": 3, "visitor_ips": 3, "gaps": 0, "storage_samples": 1, "access_audit": 0, "other": 20},
+	"last_batch_ms": 3, "category_bytes": map[string]any{"events": 196608, "observations": 229376, "observation_ips": 57344, "sessions": 73728, "visitors": 65536, "visitor_ips": 57344, "edge_traffic": 49152, "gaps": 32768, "storage_samples": 32768, "access_audit": 24576, "other": 393216},
+	"estimated_rows":         map[string]any{"events": 28, "observations": 28, "observation_ips": 27, "sessions": 9, "visitors": 7, "visitor_ips": 7, "edge_traffic": 8, "gaps": 0, "storage_samples": 1, "access_audit": 0, "other": 20},
 	"projected_days_to_warn": nil, "projected_days_to_urgent": nil, "created_at": "2026-03-01T00:00:00Z",
 }
 
@@ -191,6 +197,12 @@ func TestJourneyAPI(t *testing.T) {
 		{"referrals", "/v1/referrals?" + day, vistaToken, 200, false},
 		{"transitions", "/v1/transitions?" + day, vistaToken, 200, false},
 		{"security", "/v1/security?" + day, vistaToken, 200, false},
+		{"agents", "/v1/agents?" + day, vistaToken, 200, false},
+		{"agent", "/v1/agents/gptbot?" + day, vistaToken, 200, false},
+		{"catalog", "/v1/catalog", vistaToken, 200, false},
+		{"traffic-automated", "/v1/traffic?" + day + "&bucket=hour&traffic=automated", vistaToken, 200, false},
+		{"error-unknown-agent", "/v1/agents/no-such-agent?" + day, vistaToken, 404, false},
+		{"error-invalid-traffic", "/v1/traffic?" + day + "&traffic=humans", vistaToken, 400, false},
 		{"status", "/v1/status", sonarToken, 200, false},
 		{"sources", "/v1/sources", sonarToken, 200, false},
 		{"storage", "/v1/storage", sonarToken, 200, false},
@@ -220,27 +232,37 @@ func TestJourneyAPI(t *testing.T) {
 		golden(t, c.name, status, body)
 	}
 
-	// The two-site journey's exact numbers, for the day.
+	// The journey's exact numbers, for the day.
 	o := bodies["overview"]["data"]
 	for path, want := range map[string]float64{
-		"requests.current": 16, "page_views.current": 12, "visitors.value": 3, "sessions_started.current": 4,
-		"requests_without_visitor": 1, "requests_excluded": 2, "responses_4xx": 1, "responses_5xx": 0,
+		"requests.current": 22, "requests_without_visitor": 1, "requests_excluded": 2, "responses_4xx": 1, "responses_5xx": 1,
 		"auth_decisions": 2, "security_events_sampled": 1,
+		"traffic_classes.browser": 15, "traffic_classes.automated": 6, "traffic_classes.other": 0, "traffic_classes.unknown": 1,
+		// Engagement is browser-like only: GPTBot's pages and the crawlers' sessions aren't in it.
+		"engagement.page_views.current": 12, "engagement.visitors.value": 4, "engagement.sessions_started.current": 5,
+		"automated.requests.current": 6, "automated.ai_requests": 4, "automated.agents": 2, "automated.verified_requests": 3,
+		"automated.failed_verification_requests": 1, "automated.unidentified_requests": 1,
+		"ai_referrals.0.sessions": 1,
+		// The edge's estimate stands apart: every request Cloudflare saw in the zone, cached ones included.
+		"edge.estimated_requests": 93, "edge.served_from_cache": 43, "edge.automated_requests": 16, "edge.ai_requests": 11,
 	} {
 		keys := strings.Split(path, ".")
 		args := make([]any, len(keys))
 		for i, k := range keys {
 			args[i] = k
+			if n, err := strconv.Atoi(k); err == nil {
+				args[i] = n
+			}
 		}
 		if got := num(o, args...); got != want {
 			t.Errorf("overview %s: %v, want %v", path, got, want)
 		}
 	}
-	if dig(o, "requests", "previous") != nil || dig(o, "visitors", "unit") != "visitors" {
+	if dig(o, "requests", "previous") != nil || dig(o, "engagement", "visitors", "unit") != "visitors" {
 		t.Errorf("before Tide's first observation the previous period is unknown, not zero: %v", dig(o, "requests"))
 	}
-	if dig(o, "top_referrers", 0, "name") != "search.example.net" || len(dig(o, "top_referrers").([]any)) != 1 {
-		t.Errorf("external referrers: %v", dig(o, "top_referrers"))
+	if dig(o, "ai_referrals", 0, "service") != "chatgpt" || dig(o, "automated", "top_agents", 0, "id") != "gptbot" {
+		t.Errorf("AI referrals %v, top agents %v", dig(o, "ai_referrals"), dig(o, "automated", "top_agents"))
 	}
 	// The day starts before Tide's first observation (12:00), so it's partial, and says why.
 	if c := bodies["overview"]["coverage"]; dig(c, "state") != "partial" || len(dig(c, "notes").([]any)) != 1 || len(dig(c, "gaps").([]any)) != 0 {
@@ -249,17 +271,38 @@ func TestJourneyAPI(t *testing.T) {
 	if c := bodies["overview-default-range"]["coverage"]; dig(c, "state") != "partial" || len(dig(c, "notes").([]any)) == 0 {
 		t.Errorf("a range starting before the first observation: %v", c)
 	}
-	if got := num(bodies["overview-project"]["data"], "requests", "current"); got != 8 {
+	if got := num(bodies["overview-project"]["data"], "requests", "current"); got != 13 {
 		t.Errorf("example-site requests: %v", got)
 	}
 
 	tr := bodies["traffic"]["data"]
-	if num(tr, "by_source", "edge_and_origin") != 1 || num(tr, "by_source", "edge_only") != 1 || num(tr, "by_source", "legacy_lines") != 1 {
-		t.Errorf("traffic by source: %v", dig(tr, "by_source"))
+	if num(tr, "classification_basis", "user_agent") != 21 || num(tr, "classification_basis", "none") != 1 || num(tr, "traffic_classes", "automated") != 6 {
+		t.Errorf("traffic classes %v, basis %v", dig(tr, "traffic_classes"), dig(tr, "classification_basis"))
+	}
+	// Sonar's requests at the edge are excluded, as at the origin, and counted apart.
+	if num(tr, "edge", "excluded_requests") != 30 || num(tr, "edge", "estimated_requests") != 93 {
+		t.Errorf("traffic edge: %v", dig(tr, "edge"))
+	}
+	if ta := bodies["traffic-automated"]["data"]; num(ta, "traffic_classes", "browser") != 0 || num(ta, "traffic_classes", "automated") != 6 {
+		t.Errorf("automated traffic: %v", dig(ta, "traffic_classes"))
+	}
+
+	ag := bodies["agents"]["data"]
+	if num(ag, "requests") != 6 || dig(ag, "agents", 0, "agent", "id") != "gptbot" || num(ag, "agents", 0, "requests") != 4 ||
+		num(ag, "agents", 0, "verification", "verified") != 3 || num(ag, "agents", 0, "verification", "failed") != 1 {
+		t.Errorf("agents: %v", ag)
+	}
+	// A cataloged agent that sent nothing answers with zeros, not 404.
+	if code, m, _ := j.get(t, "/v1/agents/bingbot?"+day, vistaToken); code != 200 || num(m, "data", "stats", "requests") != 0 ||
+		dig(m, "data", "stats", "agent", "operator") != "Microsoft" {
+		t.Errorf("an agent without requests: %d %v", code, dig(m, "data", "stats"))
+	}
+	if gd := bodies["agent"]["data"]; num(gd, "stats", "html_pages") != 3 || dig(gd, "stats", "agent", "operator") != "OpenAI" || num(gd, "edge", "estimated_requests") != 8 {
+		t.Errorf("agent detail: %v", gd)
 	}
 
 	vs := dig(bodies["visitors"]["data"], "items").([]any)
-	if len(vs) != 3 {
+	if len(vs) != 7 {
 		t.Fatalf("visitors: %d", len(vs))
 	}
 	for _, v := range vs {
@@ -269,7 +312,8 @@ func TestJourneyAPI(t *testing.T) {
 	}
 
 	vd := bodies["visitor"]["data"]
-	if dig(vd, "addresses", 0, "ip") != testdb.IPA || len(dig(vd, "recent_sessions").([]any)) != 2 {
+	// A's browser sessions and its script's own.
+	if dig(vd, "addresses", 0, "ip") != testdb.IPA || len(dig(vd, "recent_sessions").([]any)) != 3 {
 		t.Errorf("visitor detail: %v", vd)
 	}
 	if n := j.l.Scalar(t, `SELECT count(*) FROM tide.access_audit WHERE consumer = 'vista' AND subject = $1`, A); n != 1 {
@@ -335,13 +379,13 @@ func TestJourneyPagination(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 22 || pages != 5 {
+	if len(seen) != 28 || pages != 6 {
 		t.Errorf("%d events over %d pages", len(seen), pages)
 	}
 
 	// Ascending order gives the same events reversed.
 	status, m, _ := j.get(t, "/v1/events?"+day+"&limit=500&order=asc", vistaToken)
-	if status != 200 || len(dig(m, "data", "items").([]any)) != 22 {
+	if status != 200 || len(dig(m, "data", "items").([]any)) != 28 {
 		t.Fatalf("asc: %d", status)
 	}
 	var prev time.Time
@@ -355,8 +399,10 @@ func TestJourneyPagination(t *testing.T) {
 
 	// Filters narrow the events.
 	for q, n := range map[string]int{
-		"host=status.example.com": 3, "project=personal-site": 5, "kind=security": 1, "source=cloudflare_logpush": 2,
+		"host=status.example.com": 3, "project=personal-site": 6, "kind=security": 1, "source=cloudflare_access": 2,
 		"visitor=" + testjourney.VisitorOf(testdb.IPC): 2, "event=newsletter&action=subscribe": 1,
+		"traffic=automated": 6, "traffic=browser_like": 22, "agent=gptbot": 4, "verification=failed": 1, "category=ai": 4,
+		"category=http_client": 1, "traffic=automated&project=personal-site": 1,
 	} {
 		status, m, body := j.get(t, "/v1/events?"+day+"&limit=500&"+q, vistaToken)
 		if status != 200 {
@@ -375,8 +421,14 @@ func TestJourneyPagination(t *testing.T) {
 		t.Fatalf("sessions page 1: %d %v", status, m)
 	}
 	_, m, _ = j.get(t, "/v1/sessions?"+day+"&limit=3&cursor="+url.QueryEscape(next), vistaToken)
-	if len(dig(m, "data", "items").([]any)) != 1 || dig(m, "data", "next_cursor") != nil {
+	if len(dig(m, "data", "items").([]any)) != 3 || dig(m, "data", "next_cursor") == nil {
 		t.Errorf("sessions page 2: %v", dig(m, "data"))
+	}
+	for q, n := range map[string]int{"traffic=browser_like": 5, "traffic=automated": 4, "agent=gptbot": 2} {
+		_, m, body := j.get(t, "/v1/sessions?"+day+"&limit=100&"+q, vistaToken)
+		if got := len(dig(m, "data", "items").([]any)); got != n {
+			t.Errorf("sessions %s: %d, want %d: %s", q, got, n, body)
+		}
 	}
 }
 
@@ -398,7 +450,7 @@ func TestCoverageStates(t *testing.T) {
 		golden(t, "coverage-"+name, 200, b)
 	}
 	now := testdb.JourneyNow
-	disabledOnly := []analytics.SourceInfo{journeySources[3]}
+	disabledOnly := []analytics.SourceInfo{{Source: domain.SourceAccess, Partition: "account", Capability: "disabled", Note: "off until enabled in the settings"}}
 	unknown := []analytics.SourceInfo{{Source: "cloudflare_security", Partition: "zone-other", Capability: "sampled", PollInterval: time.Minute}}
 
 	cases := []struct {
@@ -470,12 +522,16 @@ func TestSourceProblemsInStatus(t *testing.T) {
 	if s := dig(m, "data", "sources", 0, "state"); s != "ok" {
 		t.Errorf("blackbox: %v", s)
 	}
-	if s := dig(m, "data", "sources", 3, "state"); s != "disabled" {
-		t.Errorf("logpush, left off: %v", s)
+	if s := dig(m, "data", "sources", 3, "state"); s != "ok" {
+		t.Errorf("edge: %v", s)
+	}
+	// Address lists don't decide coverage: one never loaded is unknown, and not a problem by itself.
+	if s, l := dig(m, "data", "sources", 4, "state"), dig(m, "data", "sources", 5, "state"); s != "ok" || l != "unknown" {
+		t.Errorf("address lists: %v %v", s, l)
 	}
 	golden(t, "status-source-problems", code, body)
-	if code, m, _ := j.get(t, "/v1/overview?"+day, vistaToken); code != 200 || num(m, "data", "page_views", "current") != 12 {
-		t.Errorf("overview with a failing source: %d %v", code, dig(m, "data", "page_views"))
+	if code, m, _ := j.get(t, "/v1/overview?"+day, vistaToken); code != 200 || num(m, "data", "engagement", "page_views", "current") != 12 {
+		t.Errorf("overview with a failing source: %d %v", code, dig(m, "data", "engagement"))
 	}
 	// Failing since its first attempt, as with a wrong token on the first day.
 	if _, err := j.l.DB.Store.Write.Exec(context.Background(), `UPDATE tide.source_state SET last_success_at = NULL WHERE source = 'cloudflare_access'`); err != nil {

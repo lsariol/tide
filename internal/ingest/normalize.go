@@ -185,7 +185,7 @@ func (n *Normalizer) canonicalHTTP(o domain.Observation, a map[string]any) (doma
 		}
 	}
 	ua, _ := a["user_agent"].(string)
-	o.UAClass, o.UABrowser, o.UAOS = domain.UserAgent(ua)
+	o.SetClient(ua)
 	if s, ok := a["client_ip"].(string); ok {
 		if ip, ok := domain.ParseIP(s); ok {
 			o.IP, o.Trust = ip, domain.TrustOrigin
@@ -221,7 +221,7 @@ func (n *Normalizer) legacyHTTP(o domain.Observation, a map[string]any, l config
 	default:
 		o.Outcome = "ok"
 	}
-	o.UAClass = "unknown"
+	o.SetClient("")
 	if s, ok := a["ip"].(string); ok {
 		if ip, ok := domain.ParseIP(s); ok {
 			o.IP, o.Trust = ip, domain.TrustUnverified

@@ -59,8 +59,8 @@ func OpenAPI(eps []endpoint) map[string]any {
 	}
 	return map[string]any{
 		"openapi": "3.1.0",
-		"info": map[string]any{"title": "Tide API", "version": "1",
-			"description": "Private, read-only analytics on the spark network. Ranges are half-open UTC [from, to). Null means unknown; zero means observed as none. Visitors are client addresses per 90-day window, not people."},
+		"info": map[string]any{"title": "Tide API", "version": "2",
+			"description": "Private, read-only analytics on the spark network. Ranges are half-open UTC [from, to). Null means unknown; zero means observed as none. Visitors are client addresses per 90-day window, not people. Requests count every client; page views, visitors and sessions count browser-like traffic, whose client doesn't declare automation. Edge figures are Cloudflare's sampled estimates, never added to origin counts."},
 		"servers":    []any{map[string]any{"url": "http://tide:4040"}},
 		"security":   []any{map[string]any{"bearer": []any{}}},
 		"paths":      paths,
@@ -70,10 +70,14 @@ func OpenAPI(eps []endpoint) map[string]any {
 
 var paramDoc = map[string]string{
 	"from": "RFC 3339 start, inclusive; defaults to to minus the endpoint's default range", "to": "RFC 3339 end, exclusive; defaults to now",
-	"project": "stable project ID or alias", "service": "compose service", "host": "host name", "source": "blackbox, cloudflare_access, cloudflare_security or cloudflare_logpush",
+	"project": "stable project ID or alias", "service": "compose service", "host": "host name", "source": "blackbox, cloudflare_access or cloudflare_security",
 	"event": "canonical event name", "action": "canonical action", "limit": "1 to 500, default 100", "cursor": "next_cursor from the previous page",
 	"order": "asc or desc, default desc", "bucket": "hour (ranges up to 31 days), day or month", "kind": "http, auth, security or custom",
 	"visitor": "visitor ID", "session": "session ID",
+	"traffic":      "traffic class: browser, automated, other, unknown, or browser_like for all but automated",
+	"agent":        "agent ID from /v1/catalog",
+	"category":     "agent category from /v1/catalog, or ai for ai_crawler, ai_search and ai_assistant",
+	"verification": "verified, failed or unverified: what the agent's address said about its declared identity",
 }
 
 func paramSchema(p string) map[string]any {
@@ -88,6 +92,12 @@ func paramSchema(p string) map[string]any {
 		return map[string]any{"type": "string", "enum": []string{"hour", "day", "month"}}
 	case "kind":
 		return map[string]any{"type": "string", "enum": []string{"http", "auth", "security", "custom"}}
+	case "traffic":
+		return map[string]any{"type": "string", "enum": trafficValues}
+	case "category":
+		return map[string]any{"type": "string", "enum": categoryValues}
+	case "verification":
+		return map[string]any{"type": "string", "enum": []string{"verified", "failed", "unverified"}}
 	}
 	return map[string]any{"type": "string"}
 }
@@ -191,7 +201,11 @@ func (g *schemaGen) fields(t reflect.Type, props map[string]any, required *[]str
 		props[n] = g.schema(f.Type)
 		// enum:"a|b" lists a string field's values, so consumers can switch on them.
 		if values := f.Tag.Get("enum"); values != "" {
-			props[n].(map[string]any)["enum"] = strings.Split(values, "|")
+			target := props[n].(map[string]any)
+			if f.Type.Kind() == reflect.Pointer {
+				target = target["oneOf"].([]any)[0].(map[string]any)
+			}
+			target["enum"] = strings.Split(values, "|")
 		}
 		if !strings.Contains(opts, "omitempty") {
 			*required = append(*required, n)
