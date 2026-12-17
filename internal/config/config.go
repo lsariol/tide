@@ -190,6 +190,8 @@ type Exclusions struct {
 	IPs        []string `yaml:"ips"`
 	UserAgents []string `yaml:"user_agents"`
 	Paths      []string `yaml:"paths"`
+	// Hosts are left out entirely, at the origin and at the edge: a tool's own hostname, say.
+	Hosts []string `yaml:"hosts"`
 }
 
 // Classification decides static assets, background requests and legacy page paths.
@@ -433,6 +435,12 @@ func (f *File) Validate() error {
 			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
 		}
 		f.ExcludedIPs = append(f.ExcludedIPs, p.Masked())
+	}
+	for i, h := range f.Exclusions.Hosts {
+		f.Exclusions.Hosts[i] = strings.ToLower(strings.TrimSpace(h))
+		if f.Exclusions.Hosts[i] == "" || strings.ContainsAny(f.Exclusions.Hosts[i], "/: ") {
+			bad("exclusions: %q isn't a host name", h)
+		}
 	}
 	for _, a := range f.Events.Attributes {
 		if !attrPattern.MatchString(a) {

@@ -155,10 +155,7 @@ func (e *Engine) SourceStates(ctx context.Context, reg *health.Registry) ([]Sour
 			s.State = auxiliaryState(s, si, now)
 		}
 		if s.Capability != "disabled" {
-			if s.CaughtUpAt != nil {
-				d := max(now.Sub(*s.CaughtUpAt).Seconds(), 0)
-				s.DelaySeconds = &d
-			}
+			s.DelaySeconds = delay(s, si, now)
 			if s.NewestEventAt != nil {
 				q := max(now.Sub(*s.NewestEventAt).Seconds(), 0)
 				s.QuietSeconds = &q
@@ -241,6 +238,28 @@ func (e *Engine) Status(ctx context.Context, reg *health.Registry, version strin
 		st.Attention = append(st.Attention, "not ingesting: "+st.LeaseNote)
 	}
 	return st, nil
+}
+
+// delay is how late a source is against what's expected of it: for a feed or window, the time
+// since it last caught up; for an address list, how long its refresh is overdue (0 on schedule);
+// for a finished history pass, nothing (null), since it has nothing left to read.
+func delay(s SourceStatus, si SourceInfo, now time.Time) *float64 {
+	var d float64
+	switch {
+	case si.Capability == CapabilityReference:
+		if s.LastSuccessAt == nil {
+			return nil
+		}
+		d = now.Sub(*s.LastSuccessAt).Seconds() - si.PollInterval.Seconds()
+	case si.Capability == CapabilityBackfill && s.Backfill != nil && s.Backfill.State == "complete":
+		return nil
+	case s.CaughtUpAt != nil:
+		d = now.Sub(*s.CaughtUpAt).Seconds()
+	default:
+		return nil
+	}
+	d = max(d, 0)
+	return &d
 }
 
 // auxiliaryState is a history pass's or an address list's state: it never decides coverage.

@@ -64,6 +64,7 @@ exclusions:
   ips: ["203.0.113.50/32"]      # example: your own address, as documentation ranges show
   user_agents: ["Sonar/"]
   paths: ["/healthz", "/readyz"]
+  hosts: []                     # hostnames left out everywhere, such as a private dashboard's; the edge has no addresses to exclude by
 
 classification:
   static_prefixes: ["/static/", "/assets/"]

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lsariol/tide/internal/domain"
+	"github.com/lsariol/tide/internal/source/blackbox"
 	"github.com/lsariol/tide/internal/source/cloudflare"
 	"github.com/lsariol/tide/internal/source/ranges"
 	"github.com/lsariol/tide/internal/testdb"
@@ -205,5 +206,147 @@ func TestEdgeSaturationDropsPathsThenTruncates(t *testing.T) {
 	})
 	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.edge_traffic WHERE hour = '2026-03-02T14:00:00Z'`); n != 1 {
 		t.Errorf("14:00 rows after a second read: %d", n)
+	}
+}
+
+func TestUnclassifiedClientsKeepOutOfBrowserSessions(t *testing.T) {
+	h := newHarness(t, testdb.JourneySettings)
+	base := testdb.JourneyFeed()[0][0]
+	at := testdb.JourneyDay.Add(9 * time.Hour)
+	request := func(id int64, minute int, ua string) blackbox.Record {
+		r := base
+		r.ID, r.TS = id, at.Add(time.Duration(minute)*time.Minute)
+		agent := ""
+		if ua != "" {
+			agent = `,"user_agent":"` + ua + `"`
+		}
+		r.Attrs = []byte(`{"schema_version":1,"event":"http","action":"request","host":"personal.example.com","method":"GET",
+			"path":"/p` + string(rune('a'+minute)) + `","status":200,"content_type":"text/html","client_ip":"203.0.113.7"` + agent + `}`)
+		return r
+	}
+	recs := []blackbox.Record{
+		request(201, 0, "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"),
+		request(202, 1, "SomeApp/2.1"),
+		request(203, 2, ""),
+		request(204, 3, "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"),
+	}
+	var obs []domain.Observation
+	for _, r := range recs {
+		o, v, reason := h.runner.Norm.Blackbox(r, testdb.JourneyEpoch)
+		if v != Accepted {
+			t.Fatal(reason)
+		}
+		obs = append(obs, o)
+	}
+	err := h.db.Store.InBatch(context.Background(), h.runner.Generation, func(tx pgx.Tx) error {
+		_, err := h.runner.Proc.Apply(context.Background(), tx, obs)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The browser's two pages are one session; the app and the line without a client are another.
+	got := map[string]int64{}
+	rows, err := h.db.Store.Write.Query(context.Background(), `SELECT client_group || '/' || traffic_class, page_views FROM tide.sessions`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var k string
+		var pv int64
+		if err := rows.Scan(&k, &pv); err != nil {
+			t.Fatal(err)
+		}
+		got[k] = pv
+	}
+	rows.Close()
+	if len(got) != 2 || got["h/browser"] != 2 || got["u/other"] != 2 {
+		t.Errorf("sessions (group/class: page views): %v", got)
+	}
+	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events WHERE ua_class = 'unknown' AND client_basis = 'none'`); n != 1 {
+		t.Errorf("a canonical request without a User-Agent: %d with basis none", n)
+	}
+}
+
+func TestEdgeExclusionsAndHostsFollowTheSettings(t *testing.T) {
+	h := newHarness(t, testdb.JourneySettings)
+	h.cfg.Exclusions.Hosts = []string{"tool.example.com"}
+	ff := "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+	hour := testdb.JourneyDay.Add(12 * time.Hour)
+	g := func(host, ua, path string, n int64) cloudflare.EdgeGroup {
+		return cloudflare.EdgeGroup{Hour: hour, Host: host, UserAgent: ua, Path: path, Status: 200, CacheStatus: "hit", Count: n, SampleInterval: 1}
+	}
+	groups := []cloudflare.EdgeGroup{
+		g("personal.example.com", "Sonar/0.3", "/", 100),
+		g("personal.example.com", ff, "/healthz", 20),
+		g("tool.example.com", ff, "/", 7),
+		g("www.personal.example.com", ff, "/", 3),
+		g("unknown.example.com", ff, "/", 2),
+	}
+	ctx := context.Background()
+	store := func(rules domain.Rules) {
+		err := h.db.Store.InBatch(ctx, h.runner.Generation, func(tx pgx.Tx) error {
+			_, err := StoreEdge(ctx, tx, h.cfg, rules, "zone-test", hour, hour.Add(time.Hour), groups)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	store(RulesFrom(h.cfg))
+	rows := func() map[string]string {
+		out := map[string]string{}
+		rs, err := h.db.Store.Write.Query(ctx, `SELECT host || ' ' || COALESCE(path, ''), excluded::text || '/' || COALESCE(exclusion, '-') || '/' ||
+			COALESCE(project_id, '-') FROM tide.edge_traffic`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rs.Next() {
+			var k, v string
+			if err := rs.Scan(&k, &v); err != nil {
+				t.Fatal(err)
+			}
+			out[k] = v
+		}
+		rs.Close()
+		return out
+	}
+	want := map[string]string{
+		"personal.example.com /":        "true/user_agent/personal-site",
+		"personal.example.com /healthz": "true/path/personal-site",
+		"tool.example.com /":            "true/host/-",
+		"www.personal.example.com /":    "false/-/personal-site",
+		"unknown.example.com /":         "false/-/-",
+	}
+	if got := rows(); len(got) != len(want) {
+		t.Fatalf("rows: %v", got)
+	} else {
+		for k, w := range want {
+			if got[k] != w {
+				t.Errorf("%s: %s, want %s", k, got[k], w)
+			}
+		}
+	}
+
+	// Rows from before reasons were kept, and the host exclusion dropped from the settings: a
+	// rebuild gives the old rows their reasons and counts the tool's host again.
+	h.exec(t, `UPDATE tide.edge_traffic SET exclusion = NULL WHERE exclusion <> 'host'`)
+	h.cfg.Exclusions.Hosts = nil
+	err := h.db.Store.InBatch(ctx, h.runner.Generation, func(tx pgx.Tx) error {
+		n, err := RefreshEdge(ctx, tx, h.cfg, RulesFrom(h.cfg))
+		if n != 3 {
+			t.Errorf("rows changed: %d, want 3", n)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want["tool.example.com /"] = "false/-/-"
+	got := rows()
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("after the rebuild, %s: %s, want %s", k, got[k], w)
+		}
 	}
 }

@@ -224,7 +224,7 @@ func (e *Engine) Referrals(ctx context.Context, f Filter) (Referrals, error) {
 		return r, err
 	}
 	sw := sessionWhere(f, f.From, f.To)
-	sw.add("s.client_group = 'h'")
+	sw.add("s.traffic_class = 'browser'")
 	if err := e.DB.QueryRow(ctx, `SELECT count(*) FROM tide.sessions s WHERE `+sw.sql()+` AND s.referrer IS NULL`, sw.args...).Scan(&r.DirectUnknown); err != nil {
 		return r, fmt.Errorf("database: counting direct sessions: %w", err)
 	}
@@ -274,7 +274,7 @@ func (e *Engine) Transitions(ctx context.Context, f Filter) (Transitions, error)
 		t.Flows = []Flow{}
 	}
 	ow := eventWhere(Filter{}, f.From, f.To)
-	ow.add("e.visitor_id IS NOT NULL AND e.project_id IS NOT NULL AND e.meaningful AND e.excluded IS NULL AND " + browserLike)
+	ow.add("e.visitor_id IS NOT NULL AND e.project_id IS NOT NULL AND e.meaningful AND e.excluded IS NULL AND " + browserOnly)
 	rows, err = e.DB.Query(ctx, `WITH vp AS (SELECT DISTINCT e.visitor_id, e.project_id FROM tide.events e WHERE `+ow.sql()+`)
 		SELECT a.project_id, b.project_id, count(*) FROM vp a JOIN vp b ON a.visitor_id = b.visitor_id AND a.project_id < b.project_id
 		GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2 LIMIT 50`, ow.args...)

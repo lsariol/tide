@@ -201,7 +201,7 @@
         "caught_up_at": "2026-03-02T14:00:00Z",
         "consecutive_failures": 0,
         "coverage": "loaded",
-        "delay_seconds": 3600,
+        "delay_seconds": 0,
         "durable": {
           "accepted": 0,
           "attrs_lost": 0,

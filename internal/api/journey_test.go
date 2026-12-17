@@ -239,8 +239,9 @@ func TestJourneyAPI(t *testing.T) {
 		"auth_decisions": 2, "security_events_sampled": 1,
 		"traffic_classes.browser": 15, "traffic_classes.automated": 6, "traffic_classes.other": 0, "traffic_classes.unknown": 1,
 		// Engagement is browser-like only: GPTBot's pages and the crawlers' sessions aren't in it.
-		"engagement.page_views.current": 12, "engagement.visitors.value": 4, "engagement.sessions_started.current": 5,
-		"automated.requests.current": 6, "automated.ai_requests": 4, "automated.agents": 2, "automated.verified_requests": 3,
+		"engagement.page_views.current": 11, "engagement.unclassified_page_views": 1, "engagement.visitors.value": 4,
+		"engagement.sessions_started.current": 5,
+		"automated.requests.current":          6, "automated.ai_requests": 4, "automated.agents": 2, "automated.verified_requests": 3,
 		"automated.failed_verification_requests": 1, "automated.unidentified_requests": 1,
 		"ai_referrals.0.sessions": 1,
 		// The edge's estimate stands apart: every request Cloudflare saw in the zone, cached ones included.
@@ -276,7 +277,8 @@ func TestJourneyAPI(t *testing.T) {
 	}
 
 	tr := bodies["traffic"]["data"]
-	if num(tr, "classification_basis", "user_agent") != 21 || num(tr, "classification_basis", "none") != 1 || num(tr, "traffic_classes", "automated") != 6 {
+	if num(tr, "classification_basis", "user_agent") != 21 || num(tr, "classification_basis", "not_logged") != 1 ||
+		num(tr, "classification_basis", "none") != 0 || num(tr, "traffic_classes", "automated") != 6 {
 		t.Errorf("traffic classes %v, basis %v", dig(tr, "traffic_classes"), dig(tr, "classification_basis"))
 	}
 	// Sonar's requests at the edge are excluded, as at the origin, and counted apart.
@@ -401,7 +403,7 @@ func TestJourneyPagination(t *testing.T) {
 	for q, n := range map[string]int{
 		"host=status.example.com": 3, "project=personal-site": 6, "kind=security": 1, "source=cloudflare_access": 2,
 		"visitor=" + testjourney.VisitorOf(testdb.IPC): 2, "event=newsletter&action=subscribe": 1,
-		"traffic=automated": 6, "traffic=browser_like": 22, "agent=gptbot": 4, "verification=failed": 1, "category=ai": 4,
+		"traffic=automated": 6, "traffic=browser": 17, "agent=gptbot": 4, "verification=failed": 1, "category=ai": 4,
 		"category=http_client": 1, "traffic=automated&project=personal-site": 1,
 	} {
 		status, m, body := j.get(t, "/v1/events?"+day+"&limit=500&"+q, vistaToken)
@@ -424,7 +426,7 @@ func TestJourneyPagination(t *testing.T) {
 	if len(dig(m, "data", "items").([]any)) != 3 || dig(m, "data", "next_cursor") == nil {
 		t.Errorf("sessions page 2: %v", dig(m, "data"))
 	}
-	for q, n := range map[string]int{"traffic=browser_like": 5, "traffic=automated": 4, "agent=gptbot": 2} {
+	for q, n := range map[string]int{"traffic=browser": 5, "traffic=automated": 4, "agent=gptbot": 2} {
 		_, m, body := j.get(t, "/v1/sessions?"+day+"&limit=100&"+q, vistaToken)
 		if got := len(dig(m, "data", "items").([]any)); got != n {
 			t.Errorf("sessions %s: %d, want %d: %s", q, got, n, body)
@@ -530,7 +532,7 @@ func TestSourceProblemsInStatus(t *testing.T) {
 		t.Errorf("address lists: %v %v", s, l)
 	}
 	golden(t, "status-source-problems", code, body)
-	if code, m, _ := j.get(t, "/v1/overview?"+day, vistaToken); code != 200 || num(m, "data", "engagement", "page_views", "current") != 12 {
+	if code, m, _ := j.get(t, "/v1/overview?"+day, vistaToken); code != 200 || num(m, "data", "engagement", "page_views", "current") != 11 {
 		t.Errorf("overview with a failing source: %d %v", code, dig(m, "data", "engagement"))
 	}
 	// Failing since its first attempt, as with a wrong token on the first day.

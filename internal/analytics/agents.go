@@ -439,7 +439,7 @@ func (e *Engine) Catalog(ctx context.Context, verify bool) (Catalog, error) {
 // aiReferrals counts browser-like sessions by the AI product their entry referrer belongs to.
 func (e *Engine) aiReferrals(ctx context.Context, f Filter) ([]AIReferral, error) {
 	sw := sessionWhere(f, f.From, f.To)
-	sw.add("s.client_group = 'h' AND s.referrer_service IS NOT NULL")
+	sw.add("s.traffic_class = 'browser' AND s.referrer_service IS NOT NULL")
 	rows, err := e.DB.Query(ctx, `SELECT s.referrer_service, count(*) FROM tide.sessions s WHERE `+sw.sql()+` GROUP BY 1 ORDER BY 2 DESC, 1`, sw.args...)
 	if err != nil {
 		return nil, fmt.Errorf("database: counting AI referrals: %w", err)
