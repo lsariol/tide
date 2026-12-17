@@ -1,0 +1,973 @@
+{
+  "body": {
+    "coverage": {
+      "gaps": [],
+      "notes": [
+        "the range starts before Tide's first observation, 2026-03-02T12:00:00Z: earlier time is unknown, not zero"
+      ],
+      "sources": [
+        {
+          "capability": "full_within_scope",
+          "caught_up_at": "2026-03-02T14:59:55Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T14:00:00Z",
+          "note": "origin requests and events the services log, within Blackbox's retention",
+          "partition": "feed",
+          "source": "blackbox",
+          "state": "ok"
+        },
+        {
+          "capability": "estimated",
+          "caught_up_at": "2026-03-02T15:00:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T13:00:00Z",
+          "note": "every request Cloudflare served, estimated from samples; kept apart from origin counts",
+          "partition": "zone-test",
+          "source": "cloudflare_edge",
+          "state": "ok"
+        }
+      ],
+      "state": "partial"
+    },
+    "data": {
+      "buckets": [
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T00:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T01:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T02:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T03:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T04:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T05:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T06:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T07:00:00Z"
+        },
+        {
+          "edge_hours": 1,
+          "historical_hours": 1,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T08:00:00Z"
+        },
+        {
+          "edge_hours": 1,
+          "historical_hours": 1,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T09:00:00Z"
+        },
+        {
+          "edge_hours": 1,
+          "historical_hours": 1,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T10:00:00Z"
+        },
+        {
+          "edge_hours": 1,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": false,
+          "start": "2026-03-02T11:00:00Z"
+        },
+        {
+          "edge_hours": 1,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T12:00:00Z"
+        },
+        {
+          "edge_hours": 1,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T13:00:00Z"
+        },
+        {
+          "edge_hours": 1,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T14:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T15:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T16:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T17:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T18:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T19:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T20:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T21:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T22:00:00Z"
+        },
+        {
+          "edge_hours": 0,
+          "historical_hours": 0,
+          "hours": 1,
+          "origin_observed": true,
+          "start": "2026-03-02T23:00:00Z"
+        }
+      ],
+      "edge_coverage": {
+        "detailed_from": "2026-03-02T11:00:00Z",
+        "detailed_to": "2026-03-02T15:00:00Z",
+        "historical_from": "2026-03-01T23:00:00Z",
+        "historical_sources": [
+          "sonar"
+        ],
+        "historical_to": "2026-03-02T11:00:00Z"
+      },
+      "hosts": [
+        {
+          "edge": {
+            "bytes": 154050,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "historical_requests": 155,
+            "included_requests": 81,
+            "mean_sample_interval": 1,
+            "requests": 236,
+            "served_from_cache": 33,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 76,
+              "3xx": 0,
+              "4xx": 5,
+              "5xx": 2,
+              "unknown": 153
+            }
+          },
+          "host": "www.example.com",
+          "origin": {
+            "bytes_observed": 28672,
+            "bytes_samples": 14,
+            "excluded_requests": 1,
+            "exclusions": [
+              {
+                "count": 1,
+                "name": "address"
+              }
+            ],
+            "included_requests": 13,
+            "requests": 14,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 11,
+              "3xx": 1,
+              "4xx": 1,
+              "5xx": 1,
+              "unknown": 0
+            }
+          },
+          "project": "example-site",
+          "trend": [
+            {
+              "edge_bytes": 1050,
+              "edge_included_requests": null,
+              "edge_requests": 105,
+              "edge_responses_5xx": 2,
+              "origin_requests": null,
+              "origin_responses_5xx": null,
+              "start": "2026-03-02T08:00:00Z"
+            },
+            {
+              "edge_bytes": 500,
+              "edge_included_requests": null,
+              "edge_requests": 50,
+              "edge_responses_5xx": 0,
+              "origin_requests": null,
+              "origin_responses_5xx": null,
+              "start": "2026-03-02T09:00:00Z"
+            },
+            {
+              "edge_bytes": 146000,
+              "edge_included_requests": 73,
+              "edge_requests": 73,
+              "edge_responses_5xx": 0,
+              "origin_requests": 10,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T12:00:00Z"
+            },
+            {
+              "edge_bytes": 6500,
+              "edge_included_requests": 8,
+              "edge_requests": 8,
+              "edge_responses_5xx": 0,
+              "origin_requests": 4,
+              "origin_responses_5xx": 1,
+              "start": "2026-03-02T13:00:00Z"
+            }
+          ]
+        },
+        {
+          "edge": {
+            "bytes": 15000,
+            "excluded_requests": 30,
+            "exclusions": [
+              {
+                "count": 30,
+                "name": "user_agent"
+              }
+            ],
+            "historical_requests": 120,
+            "included_requests": 0,
+            "mean_sample_interval": 1,
+            "requests": 150,
+            "served_from_cache": 0,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 30,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 120
+            }
+          },
+          "host": "status.example.com",
+          "origin": {
+            "bytes_observed": 6144,
+            "bytes_samples": 3,
+            "excluded_requests": 1,
+            "exclusions": [
+              {
+                "count": 1,
+                "name": "monitor"
+              }
+            ],
+            "included_requests": 2,
+            "requests": 3,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 3,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "project": "status-site",
+          "trend": [
+            {
+              "edge_bytes": 12000,
+              "edge_included_requests": null,
+              "edge_requests": 120,
+              "edge_responses_5xx": 0,
+              "origin_requests": null,
+              "origin_responses_5xx": null,
+              "start": "2026-03-02T09:00:00Z"
+            },
+            {
+              "edge_bytes": 0,
+              "edge_included_requests": 0,
+              "edge_requests": 0,
+              "edge_responses_5xx": 0,
+              "origin_requests": 3,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T12:00:00Z"
+            },
+            {
+              "edge_bytes": 3000,
+              "edge_included_requests": 0,
+              "edge_requests": 30,
+              "edge_responses_5xx": 0,
+              "origin_requests": 0,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T13:00:00Z"
+            }
+          ]
+        },
+        {
+          "edge": {
+            "bytes": 20000,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "historical_requests": 0,
+            "included_requests": 10,
+            "mean_sample_interval": 2,
+            "requests": 10,
+            "served_from_cache": 10,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 10,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "host": "personal.example.com",
+          "origin": {
+            "bytes_observed": 12288,
+            "bytes_samples": 6,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "included_requests": 6,
+            "requests": 6,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 6,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "project": "personal-site",
+          "trend": [
+            {
+              "edge_bytes": 0,
+              "edge_included_requests": 0,
+              "edge_requests": 0,
+              "edge_responses_5xx": 0,
+              "origin_requests": 5,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T12:00:00Z"
+            },
+            {
+              "edge_bytes": 20000,
+              "edge_included_requests": 10,
+              "edge_requests": 10,
+              "edge_responses_5xx": 0,
+              "origin_requests": 0,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T13:00:00Z"
+            },
+            {
+              "edge_bytes": 0,
+              "edge_included_requests": 0,
+              "edge_requests": 0,
+              "edge_responses_5xx": 0,
+              "origin_requests": 1,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T14:00:00Z"
+            }
+          ]
+        },
+        {
+          "edge": {
+            "bytes": 70,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "historical_requests": 7,
+            "included_requests": 0,
+            "mean_sample_interval": null,
+            "requests": 7,
+            "served_from_cache": 0,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 0,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 7,
+              "unknown": 0
+            }
+          },
+          "host": "old.example.net",
+          "origin": null,
+          "project": null,
+          "trend": [
+            {
+              "edge_bytes": 70,
+              "edge_included_requests": null,
+              "edge_requests": 7,
+              "edge_responses_5xx": 7,
+              "origin_requests": null,
+              "origin_responses_5xx": null,
+              "start": "2026-03-02T10:00:00Z"
+            }
+          ]
+        },
+        {
+          "edge": {
+            "bytes": 100,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "historical_requests": 0,
+            "included_requests": 2,
+            "mean_sample_interval": 1,
+            "requests": 2,
+            "served_from_cache": 0,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 0,
+              "3xx": 0,
+              "4xx": 2,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "host": "unknown.example.org",
+          "origin": null,
+          "project": null,
+          "trend": [
+            {
+              "edge_bytes": 100,
+              "edge_included_requests": 2,
+              "edge_requests": 2,
+              "edge_responses_5xx": 0,
+              "origin_requests": null,
+              "origin_responses_5xx": null,
+              "start": "2026-03-02T12:00:00Z"
+            }
+          ]
+        },
+        {
+          "edge": {
+            "bytes": 0,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "historical_requests": 0,
+            "included_requests": 0,
+            "mean_sample_interval": null,
+            "requests": 0,
+            "served_from_cache": 0,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 0,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "host": "legacy.example.com",
+          "origin": {
+            "bytes_observed": null,
+            "bytes_samples": 0,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "included_requests": 1,
+            "requests": 1,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 1,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "project": "legacy-site",
+          "trend": [
+            {
+              "edge_bytes": 0,
+              "edge_included_requests": 0,
+              "edge_requests": 0,
+              "edge_responses_5xx": 0,
+              "origin_requests": 1,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T12:00:00Z"
+            }
+          ]
+        }
+      ],
+      "projects": [
+        {
+          "aliases": [
+            "example-web"
+          ],
+          "edge": {
+            "bytes": 154050,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "historical_requests": 155,
+            "included_requests": 81,
+            "mean_sample_interval": 1,
+            "requests": 236,
+            "served_from_cache": 33,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 76,
+              "3xx": 0,
+              "4xx": 5,
+              "5xx": 2,
+              "unknown": 153
+            }
+          },
+          "hosts": [
+            "www.example.com"
+          ],
+          "id": "example-site",
+          "name": "Example site",
+          "origin": {
+            "bytes_observed": 28672,
+            "bytes_samples": 14,
+            "excluded_requests": 1,
+            "exclusions": [
+              {
+                "count": 1,
+                "name": "address"
+              }
+            ],
+            "included_requests": 13,
+            "requests": 14,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 11,
+              "3xx": 1,
+              "4xx": 1,
+              "5xx": 1,
+              "unknown": 0
+            }
+          },
+          "trend": [
+            {
+              "edge_bytes": 1050,
+              "edge_included_requests": null,
+              "edge_requests": 105,
+              "edge_responses_5xx": 2,
+              "origin_requests": null,
+              "origin_responses_5xx": null,
+              "start": "2026-03-02T08:00:00Z"
+            },
+            {
+              "edge_bytes": 500,
+              "edge_included_requests": null,
+              "edge_requests": 50,
+              "edge_responses_5xx": 0,
+              "origin_requests": null,
+              "origin_responses_5xx": null,
+              "start": "2026-03-02T09:00:00Z"
+            },
+            {
+              "edge_bytes": 146000,
+              "edge_included_requests": 73,
+              "edge_requests": 73,
+              "edge_responses_5xx": 0,
+              "origin_requests": 10,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T12:00:00Z"
+            },
+            {
+              "edge_bytes": 6500,
+              "edge_included_requests": 8,
+              "edge_requests": 8,
+              "edge_responses_5xx": 0,
+              "origin_requests": 4,
+              "origin_responses_5xx": 1,
+              "start": "2026-03-02T13:00:00Z"
+            }
+          ]
+        },
+        {
+          "aliases": [
+            "status-web"
+          ],
+          "edge": {
+            "bytes": 15000,
+            "excluded_requests": 30,
+            "exclusions": [
+              {
+                "count": 30,
+                "name": "user_agent"
+              }
+            ],
+            "historical_requests": 120,
+            "included_requests": 0,
+            "mean_sample_interval": 1,
+            "requests": 150,
+            "served_from_cache": 0,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 30,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 120
+            }
+          },
+          "hosts": [
+            "status.example.com"
+          ],
+          "id": "status-site",
+          "name": "Status page",
+          "origin": {
+            "bytes_observed": 6144,
+            "bytes_samples": 3,
+            "excluded_requests": 1,
+            "exclusions": [
+              {
+                "count": 1,
+                "name": "monitor"
+              }
+            ],
+            "included_requests": 2,
+            "requests": 3,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 3,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "trend": [
+            {
+              "edge_bytes": 12000,
+              "edge_included_requests": null,
+              "edge_requests": 120,
+              "edge_responses_5xx": 0,
+              "origin_requests": null,
+              "origin_responses_5xx": null,
+              "start": "2026-03-02T09:00:00Z"
+            },
+            {
+              "edge_bytes": 0,
+              "edge_included_requests": 0,
+              "edge_requests": 0,
+              "edge_responses_5xx": 0,
+              "origin_requests": 3,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T12:00:00Z"
+            },
+            {
+              "edge_bytes": 3000,
+              "edge_included_requests": 0,
+              "edge_requests": 30,
+              "edge_responses_5xx": 0,
+              "origin_requests": 0,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T13:00:00Z"
+            }
+          ]
+        },
+        {
+          "aliases": [
+            "personal-web"
+          ],
+          "edge": {
+            "bytes": 20000,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "historical_requests": 0,
+            "included_requests": 10,
+            "mean_sample_interval": 2,
+            "requests": 10,
+            "served_from_cache": 10,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 10,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "hosts": [
+            "personal.example.com"
+          ],
+          "id": "personal-site",
+          "name": "Personal site",
+          "origin": {
+            "bytes_observed": 12288,
+            "bytes_samples": 6,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "included_requests": 6,
+            "requests": 6,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 6,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "trend": [
+            {
+              "edge_bytes": 0,
+              "edge_included_requests": 0,
+              "edge_requests": 0,
+              "edge_responses_5xx": 0,
+              "origin_requests": 5,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T12:00:00Z"
+            },
+            {
+              "edge_bytes": 20000,
+              "edge_included_requests": 10,
+              "edge_requests": 10,
+              "edge_responses_5xx": 0,
+              "origin_requests": 0,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T13:00:00Z"
+            },
+            {
+              "edge_bytes": 0,
+              "edge_included_requests": 0,
+              "edge_requests": 0,
+              "edge_responses_5xx": 0,
+              "origin_requests": 1,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T14:00:00Z"
+            }
+          ]
+        },
+        {
+          "aliases": [
+            "legacy-web"
+          ],
+          "edge": {
+            "bytes": 0,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "historical_requests": 0,
+            "included_requests": 0,
+            "mean_sample_interval": null,
+            "requests": 0,
+            "served_from_cache": 0,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 0,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "hosts": [
+            "legacy.example.com"
+          ],
+          "id": "legacy-site",
+          "name": "legacy-site",
+          "origin": {
+            "bytes_observed": null,
+            "bytes_samples": 0,
+            "excluded_requests": 0,
+            "exclusions": [],
+            "included_requests": 1,
+            "requests": 1,
+            "status_classes": {
+              "1xx": 0,
+              "2xx": 1,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              "unknown": 0
+            }
+          },
+          "trend": [
+            {
+              "edge_bytes": 0,
+              "edge_included_requests": 0,
+              "edge_requests": 0,
+              "edge_responses_5xx": 0,
+              "origin_requests": 1,
+              "origin_responses_5xx": 0,
+              "start": "2026-03-02T12:00:00Z"
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "edge": {
+          "bytes": 189220,
+          "excluded_requests": 30,
+          "exclusions": [
+            {
+              "count": 30,
+              "name": "user_agent"
+            }
+          ],
+          "historical_requests": 282,
+          "included_requests": 93,
+          "mean_sample_interval": 1.08130081300813,
+          "requests": 405,
+          "served_from_cache": 43,
+          "status_classes": {
+            "1xx": 0,
+            "2xx": 116,
+            "3xx": 0,
+            "4xx": 7,
+            "5xx": 9,
+            "unknown": 273
+          }
+        },
+        "hosts": 6,
+        "origin": {
+          "bytes_observed": 47104,
+          "bytes_samples": 23,
+          "excluded_requests": 2,
+          "exclusions": [
+            {
+              "count": 1,
+              "name": "address"
+            },
+            {
+              "count": 1,
+              "name": "monitor"
+            }
+          ],
+          "included_requests": 22,
+          "requests": 24,
+          "status_classes": {
+            "1xx": 0,
+            "2xx": 21,
+            "3xx": 1,
+            "4xx": 1,
+            "5xx": 1,
+            "unknown": 0
+          }
+        },
+        "trend": [
+          {
+            "edge_bytes": 1050,
+            "edge_included_requests": null,
+            "edge_requests": 105,
+            "edge_responses_5xx": 2,
+            "origin_requests": null,
+            "origin_responses_5xx": null,
+            "start": "2026-03-02T08:00:00Z"
+          },
+          {
+            "edge_bytes": 12500,
+            "edge_included_requests": null,
+            "edge_requests": 170,
+            "edge_responses_5xx": 0,
+            "origin_requests": null,
+            "origin_responses_5xx": null,
+            "start": "2026-03-02T09:00:00Z"
+          },
+          {
+            "edge_bytes": 70,
+            "edge_included_requests": null,
+            "edge_requests": 7,
+            "edge_responses_5xx": 7,
+            "origin_requests": null,
+            "origin_responses_5xx": null,
+            "start": "2026-03-02T10:00:00Z"
+          },
+          {
+            "edge_bytes": 146100,
+            "edge_included_requests": 75,
+            "edge_requests": 75,
+            "edge_responses_5xx": 0,
+            "origin_requests": 19,
+            "origin_responses_5xx": 0,
+            "start": "2026-03-02T12:00:00Z"
+          },
+          {
+            "edge_bytes": 29500,
+            "edge_included_requests": 18,
+            "edge_requests": 48,
+            "edge_responses_5xx": 0,
+            "origin_requests": 4,
+            "origin_responses_5xx": 1,
+            "start": "2026-03-02T13:00:00Z"
+          },
+          {
+            "edge_bytes": 0,
+            "edge_included_requests": 0,
+            "edge_requests": 0,
+            "edge_responses_5xx": 0,
+            "origin_requests": 1,
+            "origin_responses_5xx": 0,
+            "start": "2026-03-02T14:00:00Z"
+          }
+        ]
+      }
+    },
+    "generated_at": "2026-03-02T15:00:00Z",
+    "range": {
+      "bucket": "hour",
+      "from": "2026-03-02T00:00:00Z",
+      "to": "2026-03-03T00:00:00Z"
+    },
+    "schema_version": 2
+  },
+  "status": 200
+}

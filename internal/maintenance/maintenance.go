@@ -23,7 +23,7 @@ import (
 const GB = 1e9
 
 // Categories are the tables storage reports group sizes by.
-var Categories = []string{"observations", "observation_ips", "events", "sessions", "visitors", "visitor_ips", "edge_traffic", "gaps", "storage_samples", "access_audit"}
+var Categories = []string{"observations", "observation_ips", "events", "sessions", "visitors", "visitor_ips", "edge_traffic", "edge_history", "gaps", "storage_samples", "access_audit"}
 
 // Sample is one storage measurement.
 type Sample struct {
