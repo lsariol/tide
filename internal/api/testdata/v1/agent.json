@@ -73,6 +73,7 @@
         "estimated_bytes": 16000,
         "estimated_requests": 8,
         "excluded_requests": 0,
+        "exclusions": [],
         "hosts": [
           {
             "count": 8,

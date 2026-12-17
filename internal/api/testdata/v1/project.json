@@ -342,6 +342,7 @@
         "classification_basis": {
           "historical": 0,
           "none": 0,
+          "not_logged": 0,
           "user_agent": 6
         },
         "edge": {
@@ -357,6 +358,7 @@
           "estimated_bytes": 20000,
           "estimated_requests": 10,
           "excluded_requests": 0,
+          "exclusions": [],
           "hosts": [
             {
               "count": 10,
@@ -536,6 +538,7 @@
             }
           ]
         },
+        "exclusions": [],
         "methods": [
           {
             "count": 6,

@@ -57,10 +57,6 @@
             "name": "firefox"
           },
           {
-            "count": 4,
-            "name": "unknown"
-          },
-          {
             "count": 3,
             "name": "chrome"
           },
@@ -71,7 +67,7 @@
         ],
         "countries": [
           {
-            "count": 17,
+            "count": 13,
             "name": "unknown"
           }
         ],
@@ -79,10 +75,6 @@
           {
             "count": 8,
             "name": "linux"
-          },
-          {
-            "count": 4,
-            "name": "unknown"
           },
           {
             "count": 2,
@@ -221,7 +213,7 @@
         },
         {
           "automated_requests": 5,
-          "page_views": 8,
+          "page_views": 7,
           "requests": 17,
           "responses_4xx": 1,
           "responses_5xx": 0,
@@ -342,7 +334,8 @@
       ],
       "classification_basis": {
         "historical": 0,
-        "none": 1,
+        "none": 0,
+        "not_logged": 1,
         "user_agent": 21
       },
       "edge": {
@@ -392,6 +385,12 @@
         "estimated_bytes": 172600,
         "estimated_requests": 93,
         "excluded_requests": 30,
+        "exclusions": [
+          {
+            "count": 30,
+            "name": "user_agent"
+          }
+        ],
         "hosts": [
           {
             "count": 81,
@@ -603,6 +602,16 @@
           }
         ]
       },
+      "exclusions": [
+        {
+          "count": 1,
+          "name": "address"
+        },
+        {
+          "count": 1,
+          "name": "monitor"
+        }
+      ],
       "methods": [
         {
           "count": 21,
@@ -700,7 +709,7 @@
         },
         {
           "host": "legacy.example.com",
-          "page_views": 1,
+          "page_views": 0,
           "path": "/old",
           "project": "legacy-site",
           "requests": 1

@@ -14,11 +14,13 @@ import (
 // httpCanonical is a canonical, non-excluded request.
 const httpCanonical = "e.kind = 'http' AND e.excluded IS NULL"
 
-// browserLike is an event whose client didn't declare automation; engagement counts only these.
-const browserLike = "e.ua_class <> 'automated'"
+// browserOnly is an event from a mainstream browser that declared no automation; engagement
+// counts only these. Other and unknown clients are almost always scripts, or lines that never
+// recorded the client, and are counted apart.
+const browserOnly = "e.ua_class = 'browser'"
 
-// pageView is a browser-like page view.
-const pageView = "e.is_page_view AND " + browserLike
+// pageView is a browser's page view.
+const pageView = "e.is_page_view AND " + browserOnly
 
 func change(cur int64, prev *int64) Change {
 	c := Change{Current: cur, Previous: prev}
@@ -63,7 +65,7 @@ func (e *Engine) totals(ctx context.Context, f Filter) (totalsResult, error) {
 		return t, fmt.Errorf("database: counting requests: %w", err)
 	}
 	sw := sessionWhere(f, prevFrom, f.To)
-	sw.add("s.client_group = 'h'")
+	sw.add("s.traffic_class = 'browser'")
 	sSplit := len(sw.args) + 1
 	sw.args = append(sw.args, f.From)
 	var cs, ps int64
@@ -99,12 +101,12 @@ func (e *Engine) Overview(ctx context.Context, f Filter) (Overview, error) {
 		o.Automated.Share = &share
 	}
 	bl := f
-	bl.Traffic = "browser_like"
+	bl.Traffic = "browser"
 	if o.Engagement.Visitors, err = e.Visitors(ctx, bl, f.From, f.To); err != nil {
 		return o, err
 	}
 	sw := sessionWhere(f, f.From, f.To)
-	sw.add("s.client_group = 'h' AND s.page_views > 0")
+	sw.add("s.traffic_class = 'browser' AND s.page_views > 0")
 	err = e.DB.QueryRow(ctx, `SELECT avg(s.page_views)::float8, (count(*) FILTER (WHERE s.page_views = 1))::float8 / NULLIF(count(*), 0),
 		percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM s.ended_at - s.started_at))
 		FROM tide.sessions s WHERE `+sw.sql(), sw.args...).Scan(&o.Engagement.PagesPerSession, &o.Engagement.BounceRate, &o.Engagement.MedianDurationS)
@@ -126,10 +128,12 @@ func (e *Engine) Overview(ctx context.Context, f Filter) (Overview, error) {
 		count(DISTINCT e.agent_id) FILTER (WHERE `+automatedSQL+`),
 		count(*) FILTER (WHERE `+automatedSQL+` AND e.agent_verification = 'verified'),
 		count(*) FILTER (WHERE `+automatedSQL+` AND e.agent_verification = 'failed'),
-		count(*) FILTER (WHERE `+automatedSQL+` AND e.agent_id IS NULL)
+		count(*) FILTER (WHERE `+automatedSQL+` AND e.agent_id IS NULL),
+		count(*) FILTER (WHERE `+httpCanonical+` AND e.is_page_view AND e.ua_class IN ('other', 'unknown'))
 		FROM tide.events e WHERE `+w.sql(), w.args...).Scan(&o.TrafficClasses.Browser, &o.TrafficClasses.Other, &o.TrafficClasses.Unknown,
 		&o.Unassociated, &o.Excluded, &o.ServerErrors, &o.ClientErrors, &o.AuthDecisions, &o.SecurityEvts,
-		&o.Automated.AIRequests, &o.Automated.Agents, &o.Automated.Verified, &o.Automated.Failed, &o.Automated.Unidentified)
+		&o.Automated.AIRequests, &o.Automated.Agents, &o.Automated.Verified, &o.Automated.Failed, &o.Automated.Unidentified,
+		&o.Engagement.UnclassifiedPageViews)
 	if err != nil {
 		return o, fmt.Errorf("database: counting the overview: %w", err)
 	}
@@ -194,7 +198,7 @@ func (e *Engine) buckets(ctx context.Context, f Filter) ([]Bucket, error) {
 		  FROM bv GROUP BY start)
 		SELECT b.start, COALESCE(c.req, 0)::bigint, COALESCE(c.auto, 0)::bigint, COALESCE(c.pv, 0)::bigint, COALESCE(c.vis, 0),
 		  COALESCE(c.e4, 0)::bigint, COALESCE(c.e5, 0)::bigint
-		FROM b LEFT JOIN c ON c.start = b.start ORDER BY b.start`, n+1, n+2, httpCanonical, w.sql(), pageView, browserLike)
+		FROM b LEFT JOIN c ON c.start = b.start ORDER BY b.start`, n+1, n+2, httpCanonical, w.sql(), pageView, browserOnly)
 	rows, err := e.DB.Query(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("database: counting buckets: %w", err)
@@ -211,7 +215,7 @@ func (e *Engine) buckets(ctx context.Context, f Filter) ([]Bucket, error) {
 		return nil, fmt.Errorf("database: counting buckets: %w", err)
 	}
 	sw := sessionWhere(f, f.From, f.To)
-	sw.add("s.client_group = 'h'")
+	sw.add("s.traffic_class = 'browser'")
 	sn := len(sw.args)
 	srows, err := e.DB.Query(ctx, fmt.Sprintf(`SELECT date_trunc($%d, s.started_at), count(*) FROM tide.sessions s WHERE %s GROUP BY 1`, sn+1, sw.sql()), append(sw.args, f.Bucket)...)
 	if err != nil {
@@ -252,7 +256,7 @@ func (e *Engine) projectStats(ctx context.Context, f Filter, limit int) ([]Proje
 		  SELECT e.project_id, e.visitor_id,
 		    count(*) FILTER (WHERE `+httpCanonical+`) AS req, count(*) FILTER (WHERE `+automatedSQL+`) AS auto,
 		    count(*) FILTER (WHERE `+pageView+`) AS pv,
-		    bool_or(e.meaningful AND e.excluded IS NULL AND `+browserLike+`) AS vis,
+		    bool_or(e.meaningful AND e.excluded IS NULL AND `+browserOnly+`) AS vis,
 		    count(*) FILTER (WHERE `+httpCanonical+` AND e.status >= 500) AS e5
 		  FROM tide.events e WHERE `+w.sql()+` GROUP BY 1, 2)
 		SELECT x.project_id, COALESCE(p.name, x.project_id), sum(x.req)::bigint, sum(x.auto)::bigint, sum(x.pv)::bigint,
@@ -271,7 +275,7 @@ func (e *Engine) projectStats(ctx context.Context, f Filter, limit int) ([]Proje
 	}
 	for i := range list {
 		if err := e.DB.QueryRow(ctx, `SELECT count(*) FROM tide.sessions s WHERE s.started_at >= $1 AND s.started_at < $2 AND $3 = ANY(s.projects)
-			AND s.client_group = 'h'`, f.From, f.To, list[i].ID).Scan(&list[i].Sessions); err != nil {
+			AND s.traffic_class = 'browser'`, f.From, f.To, list[i].ID).Scan(&list[i].Sessions); err != nil {
 			return nil, fmt.Errorf("database: counting a project's sessions: %w", err)
 		}
 	}
@@ -321,6 +325,11 @@ func (e *Engine) Traffic(ctx context.Context, f Filter) (Traffic, error) {
 	if t.Buckets, err = e.buckets(ctx, f); err != nil {
 		return t, err
 	}
+	xw := eventWhere(f, f.From, f.To)
+	xw.add("e.kind = 'http' AND e.excluded IS NOT NULL")
+	if t.Exclusions, err = e.named(ctx, `SELECT e.excluded, count(*) FROM tide.events e WHERE `+xw.sql()+` GROUP BY 1 ORDER BY 2 DESC, 1`, xw.args...); err != nil {
+		return t, err
+	}
 	w := eventWhere(f, f.From, f.To)
 	w.add(httpCanonical)
 	base := ` FROM tide.events e WHERE ` + w.sql()
@@ -334,20 +343,20 @@ func (e *Engine) Traffic(ctx context.Context, f Filter) (Traffic, error) {
 		count(*) FILTER (WHERE e.ua_class = 'browser'), count(*) FILTER (WHERE e.ua_class = 'automated'),
 		count(*) FILTER (WHERE e.ua_class = 'other'), count(*) FILTER (WHERE e.ua_class IS NULL OR e.ua_class = 'unknown'),
 		count(*) FILTER (WHERE e.client_basis = 'user_agent'), count(*) FILTER (WHERE e.client_basis = 'historical'),
-		count(*) FILTER (WHERE e.client_basis = 'none'),
+		count(*) FILTER (WHERE e.client_basis = 'not_logged'), count(*) FILTER (WHERE e.client_basis = 'none'),
 		count(e.duration_ms) FILTER (WHERE e.has_origin),
 		percentile_cont(0.5) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE e.has_origin),
 		percentile_cont(0.95) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE e.has_origin),
 		percentile_cont(0.99) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE e.has_origin),
 		sum(e.origin_bytes), count(e.origin_bytes)`+base, w.args...).Scan(
 		&t.Classes.Browser, &t.Classes.Automated, &t.Classes.Other, &t.Classes.Unknown,
-		&t.Basis.UserAgent, &t.Basis.Historical, &t.Basis.None,
+		&t.Basis.UserAgent, &t.Basis.Historical, &t.Basis.NotLogged, &t.Basis.None,
 		&t.Latency.Samples, &t.Latency.P50, &t.Latency.P95, &t.Latency.P99, &t.Bytes.Origin, &t.Bytes.OriginSamples)
 	if err != nil {
 		return t, fmt.Errorf("database: measuring traffic: %w", err)
 	}
 	mw := eventWhere(f, f.From, f.To)
-	mw.add("e.meaningful AND e.excluded IS NULL AND " + browserLike)
+	mw.add("e.meaningful AND e.excluded IS NULL AND " + browserOnly)
 	mbase := ` FROM tide.events e WHERE ` + mw.sql() + ` GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 10`
 	for _, q := range []struct {
 		col string

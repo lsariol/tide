@@ -107,13 +107,14 @@
         "automated_requests": 16,
         "estimated_bytes": 172600,
         "estimated_requests": 93,
+        "excluded_requests": 30,
         "served_from_cache": 43
       },
       "engagement": {
         "median_session_duration_s": 90,
         "page_views": {
           "change_ratio": null,
-          "current": 12,
+          "current": 11,
           "previous": null
         },
         "page_views_per_session": 2.2,
@@ -123,6 +124,7 @@
           "previous": null
         },
         "single_page_session_ratio": 0.6,
+        "unclassified_page_views": 1,
         "visitors": {
           "unit": "visitors",
           "value": 4,
@@ -181,7 +183,7 @@
           "automated_requests": 0,
           "id": "legacy-site",
           "name": "legacy-site",
-          "page_views": 1,
+          "page_views": 0,
           "requests": 1,
           "responses_5xx": 0,
           "sessions_started": 0,
@@ -277,7 +279,7 @@
         },
         {
           "automated_requests": 6,
-          "page_views": 12,
+          "page_views": 11,
           "requests": 22,
           "responses_4xx": 1,
           "responses_5xx": 1,

@@ -97,7 +97,7 @@
           "automated_requests": 0,
           "id": "legacy-site",
           "name": "legacy-site",
-          "page_views": 1,
+          "page_views": 0,
           "requests": 1,
           "responses_5xx": 0,
           "sessions_started": 0,

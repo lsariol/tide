@@ -171,6 +171,7 @@ type RebuildReport struct {
 	SessionsAfter   int64  `json:"sessions_after"`
 	SessionsAdded   int64  `json:"sessions_added"`
 	SessionsRemoved int64  `json:"sessions_removed"`
+	EdgeRowsChanged int64  `json:"edge_rows_changed"`
 	DurationMS      int64  `json:"duration_ms"`
 }
 
@@ -241,6 +242,9 @@ func Rebuild(ctx context.Context, st *store.Store, proc *ingest.Processor, apply
 			Scan(&r.EventsAfter, &r.VisitorsAfter, &r.SessionsAfter, &r.EventsAdded, &r.EventsRemoved, &r.EventsChanged, &r.SessionsAdded, &r.SessionsRemoved)
 		if err != nil {
 			return fmt.Errorf("database: comparing the rebuild: %w", err)
+		}
+		if r.EdgeRowsChanged, err = ingest.RefreshEdge(ctx, tx, proc.Cfg, proc.Rules); err != nil {
+			return err
 		}
 		r.DurationMS = time.Since(began).Milliseconds()
 		if !apply {

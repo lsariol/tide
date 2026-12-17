@@ -325,7 +325,7 @@ func TestJourneyCounts(t *testing.T) {
 		// Traffic classes: the browsers, and six automated requests.
 		{"automated", `SELECT count(*) FROM tide.events WHERE excluded IS NULL AND ua_class = 'automated'`, 6},
 		{"browser", `SELECT count(*) FROM tide.events WHERE kind = 'http' AND excluded IS NULL AND ua_class = 'browser'`, 15},
-		{"historical line", `SELECT count(*) FROM tide.events WHERE legacy AND ua_class = 'unknown' AND client_basis = 'none'`, 1},
+		{"historical line", `SELECT count(*) FROM tide.events WHERE legacy AND ua_class = 'unknown' AND client_basis = 'not_logged'`, 1},
 		{"read from the User-Agent", `SELECT count(*) FROM tide.events WHERE kind = 'http' AND client_basis = 'user_agent'`, 23},
 		{"verified GPTBot", `SELECT count(*) FROM tide.events WHERE agent_id = 'gptbot' AND agent_verification = 'verified'`, 3},
 		{"impersonated GPTBot", `SELECT count(*) FROM tide.events WHERE agent_id = 'gptbot' AND agent_verification = 'failed'`, 1},

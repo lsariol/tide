@@ -22,7 +22,8 @@ type edgeRow struct {
 	host, path, cache, class string
 	token, agent, category   string
 	status                   int
-	excluded, pathless       bool
+	exclusion                string // why the row is left out, or empty
+	pathless                 bool
 	requests, bytes          int64
 	weightedSample           float64 // sample interval × requests, for the mean
 	projectID                string
@@ -113,7 +114,7 @@ func StoreEdge(ctx context.Context, tx pgx.Tx, cfg *config.File, rules domain.Ru
 	}
 	n, err := tx.CopyFrom(ctx, pgx.Identifier{"tide", "edge_traffic"},
 		[]string{"zone", "hour", "host", "project_id", "path", "status", "cache_status", "ua_class", "ua_token", "agent_id",
-			"agent_category", "excluded", "requests", "bytes", "sample_interval"},
+			"agent_category", "excluded", "exclusion", "requests", "bytes", "sample_interval"},
 		pgx.CopyFromSlice(len(rows), func(i int) ([]any, error) {
 			e := rows[i]
 			var path any
@@ -125,7 +126,7 @@ func StoreEdge(ctx context.Context, tx pgx.Tx, cfg *config.File, rules domain.Ru
 				sample = float32(e.weightedSample / float64(e.requests))
 			}
 			return []any{zone, e.hour, e.host, ns(e.projectID), path, int16(e.status), e.cache, e.class, ns(e.token),
-				ns(e.agent), ns(e.category), e.excluded, e.requests, e.bytes, sample}, nil
+				ns(e.agent), ns(e.category), e.exclusion != "", ns(e.exclusion), e.requests, e.bytes, sample}, nil
 		}))
 	if err != nil {
 		return 0, fmt.Errorf("database: storing edge estimates: %w", err)
@@ -204,8 +205,9 @@ func edgeRows(rules domain.Rules, groups []cloudflare.EdgeGroup, hosts map[strin
 	type key struct {
 		hour                                        time.Time
 		host, path, cache, class, token, agent, cat string
+		exclusion                                   string
 		status                                      int
-		excluded, pathless                          bool
+		pathless                                    bool
 	}
 	idx := map[key]int{}
 	var rows []edgeRow
@@ -228,9 +230,13 @@ func edgeRows(rules domain.Rules, groups []cloudflare.EdgeGroup, hosts map[strin
 			}
 		}
 		host := domain.CleanHost(g.Host)
+		// The edge has no addresses, so only the User-Agent, path and host rules apply.
+		exclusion := rules.Exclusion(netip.Addr{}, g.UserAgent, path, false)
+		if exclusion == "" && rules.HostExcluded(host) {
+			exclusion = "host"
+		}
 		k := key{hour: g.Hour.UTC(), host: host, path: path, cache: strings.ToLower(g.CacheStatus), class: c.Class, token: c.Token,
-			agent: agent, cat: cat, status: g.Status, pathless: pathless,
-			excluded: rules.Exclusion(netip.Addr{}, g.UserAgent, path, false) != ""}
+			agent: agent, cat: cat, status: g.Status, pathless: pathless, exclusion: exclusion}
 		sample := g.SampleInterval
 		if sample <= 0 {
 			sample = 1
@@ -240,7 +246,7 @@ func edgeRows(rules domain.Rules, groups []cloudflare.EdgeGroup, hosts map[strin
 			i = len(rows)
 			idx[k] = i
 			rows = append(rows, edgeRow{hour: k.hour, host: host, path: path, cache: k.cache, class: c.Class, token: c.Token,
-				agent: agent, category: cat, status: g.Status, excluded: k.excluded, pathless: pathless, projectID: hosts[host]})
+				agent: agent, category: cat, status: g.Status, exclusion: exclusion, pathless: pathless, projectID: domain.HostProject(hosts, host)})
 		}
 		rows[i].requests += g.Count
 		rows[i].bytes += g.Bytes
@@ -272,4 +278,63 @@ func hostProjects(ctx context.Context, tx pgx.Tx, cfg *config.File) (map[string]
 		out[h] = p
 	}
 	return out, nil
+}
+
+// RefreshEdge applies the settings file's hosts to stored edge rows: their project, and the host
+// exclusions. Rows excluded before reasons were kept get theirs: the path rule if it matches, the
+// User-Agent rule otherwise, the only two that applied. It returns the rows changed.
+func RefreshEdge(ctx context.Context, tx pgx.Tx, cfg *config.File, rules domain.Rules) (int64, error) {
+	hostMap, err := hostProjects(ctx, tx, cfg)
+	if err != nil {
+		return 0, err
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT host FROM tide.edge_traffic`)
+	if err != nil {
+		return 0, fmt.Errorf("database: reading edge hosts: %w", err)
+	}
+	hosts, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, fmt.Errorf("database: reading edge hosts: %w", err)
+	}
+	var changed int64
+	exec := func(q string, args ...any) error {
+		tag, err := tx.Exec(ctx, q, args...)
+		if err != nil {
+			return fmt.Errorf("database: updating edge rows: %w", err)
+		}
+		changed += tag.RowsAffected()
+		return nil
+	}
+	for _, h := range hosts {
+		if err := exec(`UPDATE tide.edge_traffic SET project_id = $2 WHERE host = $1 AND project_id IS DISTINCT FROM $2`,
+			h, ns(domain.HostProject(hostMap, h))); err != nil {
+			return 0, err
+		}
+		if rules.HostExcluded(h) {
+			err = exec(`UPDATE tide.edge_traffic SET excluded = true, exclusion = 'host' WHERE host = $1 AND NOT excluded`, h)
+		} else {
+			err = exec(`UPDATE tide.edge_traffic SET excluded = false, exclusion = NULL WHERE host = $1 AND exclusion = 'host'`, h)
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	rows, err = tx.Query(ctx, `SELECT DISTINCT COALESCE(path, '') FROM tide.edge_traffic WHERE excluded AND exclusion IS NULL`)
+	if err != nil {
+		return 0, fmt.Errorf("database: reading edge paths: %w", err)
+	}
+	paths, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, fmt.Errorf("database: reading edge paths: %w", err)
+	}
+	for _, p := range paths {
+		reason := "user_agent"
+		if p != "" && rules.PathExcluded(p) {
+			reason = "path"
+		}
+		if err := exec(`UPDATE tide.edge_traffic SET exclusion = $2 WHERE excluded AND exclusion IS NULL AND COALESCE(path, '') = $1`, p, reason); err != nil {
+			return 0, err
+		}
+	}
+	return changed, nil
 }

@@ -104,6 +104,7 @@ func TestValidateRefusals(t *testing.T) {
 		"legacy twice":     "blackbox:\n  legacy:\n    - project: a\n    - project: a\n",
 		"legacy host":      "projects:\n  - id: a\n    hosts: [a.example.com]\n  - id: b\nblackbox:\n  legacy:\n    - project: b\n      host: a.example.com\n",
 		"exclusion":        "exclusions:\n  ips: [\"203.0.113.0/33\"]\n",
+		"excluded host":    "exclusions:\n  hosts: [\"https://tool.example.com/\"]\n",
 		"attribute":        "events:\n  attributes: [\"User-Email\"]\n",
 		"access account":   "cloudflare:\n  access:\n    enabled: true\n",
 		"security zones":   "cloudflare:\n  security:\n    enabled: true\n",
@@ -138,6 +139,7 @@ blackbox:
       host: www.example.com
 exclusions:
   ips: ["198.51.100.20", "2001:db8::/32", "::ffff:192.0.2.1"]
+  hosts: [" Tool.Example.com "]
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -151,6 +153,9 @@ exclusions:
 	}
 	if len(f.ExcludedIPs) != 3 || f.ExcludedIPs[0].Bits() != 32 || f.ExcludedIPs[2].String() != "192.0.2.1/32" {
 		t.Fatalf("exclusions: %v", f.ExcludedIPs)
+	}
+	if len(f.Exclusions.Hosts) != 1 || f.Exclusions.Hosts[0] != "tool.example.com" {
+		t.Fatalf("excluded hosts: %q", f.Exclusions.Hosts)
 	}
 }
 

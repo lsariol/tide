@@ -19,6 +19,7 @@ type Edge struct {
 	Bytes           int64        `json:"estimated_bytes"`
 	ServedFromCache int64        `json:"served_from_cache"`
 	Excluded        int64        `json:"excluded_requests"`
+	Exclusions      []NamedCount `json:"exclusions"`
 	Classes         ClassCounts  `json:"traffic_classes"`
 	AIRequests      int64        `json:"ai_requests"`
 	SampleInterval  *float64     `json:"mean_sample_interval"`
@@ -47,6 +48,7 @@ type EdgeBrief struct {
 	Automated       int64 `json:"automated_requests"`
 	AIRequests      int64 `json:"ai_requests"`
 	Bytes           int64 `json:"estimated_bytes"`
+	Excluded        int64 `json:"excluded_requests"`
 }
 
 // cachedSQL is a cache status Cloudflare answered from its cache.
@@ -85,11 +87,7 @@ func edgeWhere(f Filter) *where {
 	if f.Host != "" {
 		w.add("x.host = ?", f.Host)
 	}
-	switch f.Traffic {
-	case "":
-	case "browser_like":
-		w.add("x.ua_class <> 'automated'")
-	default:
+	if f.Traffic != "" {
 		w.add("x.ua_class = ?", f.Traffic)
 	}
 	if f.Agent != "" {
@@ -111,12 +109,13 @@ func (e *Engine) EdgeBrief(ctx context.Context, f Filter) (*EdgeBrief, error) {
 		return nil, nil
 	}
 	w := edgeWhere(f)
-	w.add("NOT x.excluded")
 	var b EdgeBrief
-	err := e.DB.QueryRow(ctx, `SELECT COALESCE(sum(x.requests), 0)::bigint, COALESCE(sum(x.requests) FILTER (WHERE `+cachedSQL+`), 0)::bigint,
-		COALESCE(sum(x.requests) FILTER (WHERE x.ua_class = 'automated'), 0)::bigint,
-		COALESCE(sum(x.requests) FILTER (WHERE x.agent_category IN `+aiCategories+`), 0)::bigint, COALESCE(sum(x.bytes), 0)::bigint
-		FROM tide.edge_traffic x WHERE `+w.sql(), w.args...).Scan(&b.Requests, &b.ServedFromCache, &b.Automated, &b.AIRequests, &b.Bytes)
+	err := e.DB.QueryRow(ctx, `SELECT COALESCE(sum(x.requests) FILTER (WHERE NOT x.excluded), 0)::bigint,
+		COALESCE(sum(x.requests) FILTER (WHERE NOT x.excluded AND `+cachedSQL+`), 0)::bigint,
+		COALESCE(sum(x.requests) FILTER (WHERE NOT x.excluded AND x.ua_class = 'automated'), 0)::bigint,
+		COALESCE(sum(x.requests) FILTER (WHERE NOT x.excluded AND x.agent_category IN `+aiCategories+`), 0)::bigint,
+		COALESCE(sum(x.bytes) FILTER (WHERE NOT x.excluded), 0)::bigint, COALESCE(sum(x.requests) FILTER (WHERE x.excluded), 0)::bigint
+		FROM tide.edge_traffic x WHERE `+w.sql(), w.args...).Scan(&b.Requests, &b.ServedFromCache, &b.Automated, &b.AIRequests, &b.Bytes, &b.Excluded)
 	if err != nil {
 		return nil, fmt.Errorf("database: summing edge estimates: %w", err)
 	}
@@ -145,6 +144,13 @@ func (e *Engine) Edge(ctx context.Context, f Filter) (*Edge, error) {
 		&x.Classes.Browser, &x.Classes.Automated, &x.Classes.Other, &x.Classes.Unknown, &x.AIRequests, &x.SampleInterval)
 	if err != nil {
 		return nil, fmt.Errorf("database: summing edge estimates: %w", err)
+	}
+	// Rows stored before reasons were kept say unknown until a rebuild.
+	xw := edgeWhere(f)
+	xw.add("x.excluded")
+	if x.Exclusions, err = e.named(ctx, `SELECT COALESCE(x.exclusion, 'unknown'), sum(x.requests)::bigint FROM tide.edge_traffic x WHERE `+
+		xw.sql()+` GROUP BY 1 ORDER BY 2 DESC, 1`, xw.args...); err != nil {
+		return nil, err
 	}
 	w.add("NOT x.excluded")
 	if err := e.edgeBreakdowns(ctx, w, &x); err != nil {

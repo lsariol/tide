@@ -536,7 +536,7 @@ type event struct {
 // client is what an event's User-Agent and address say about the software that sent it.
 type client struct {
 	Class, Browser, OS            string
-	Basis                         string // user_agent, historical or none
+	Basis                         string // user_agent, historical, not_logged or none
 	Token, Agent, Category        string
 	Verification, ReferrerService string
 }
@@ -552,6 +552,9 @@ func clientOf(o *domain.Observation, refHost string, ranges domain.Ranges) clien
 		c.Class = domain.ClassUnknown
 	}
 	switch {
+	case c.Class == domain.ClassUnknown && o.Legacy:
+		// A hand-written request line never carried the client, so there was nothing to read.
+		c.Basis = "not_logged"
 	case c.Class == domain.ClassUnknown:
 		c.Basis = "none"
 	case o.UAVersion == 0:
@@ -699,9 +702,12 @@ type sessionRow struct {
 	pageView                        bool
 }
 
-// groupSQL is an event's client group: browser-like, other and unknown requests share 'h', and
-// each automated client gets its own, so a crawler never joins or splits a person's session.
-const groupSQL = `CASE WHEN ua_class = 'automated' THEN 'a:' || COALESCE(agent_id, '~' || agent_token, '~') ELSE 'h' END`
+// groupSQL is an event's client group: each automated client gets its own, requests from clients
+// that are neither a browser nor declared automation share 'u', and browsers share 'h' with the
+// events that carry no client (sign-in decisions, custom events), so a script never joins or
+// splits a person's session.
+const groupSQL = `CASE WHEN ua_class = 'automated' THEN 'a:' || COALESCE(agent_id, '~' || agent_token, '~')
+	WHEN ua_class = 'other' OR (kind = 'http' AND ua_class = 'unknown') THEN 'u' ELSE 'h' END`
 
 func (p *Processor) resessionVisitor(ctx context.Context, tx pgx.Tx, visitor string, changed time.Time) error {
 	// The groups that can change: those with a session reaching the change, or events after it.
@@ -826,7 +832,7 @@ func (p *Processor) resessionGroup(ctx context.Context, tx pgx.Tx, visitor strin
 		switch {
 		case strings.HasPrefix(group, "a:"):
 			class = domain.ClassAutomated
-		case classes[domain.ClassBrowser]:
+		case group == "h" && classes[domain.ClassBrowser]:
 			class = domain.ClassBrowser
 		case classes[domain.ClassOther]:
 			class = domain.ClassOther

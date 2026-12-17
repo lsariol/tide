@@ -78,7 +78,7 @@ type WindowVisitor struct {
 }
 
 // Overview is the ecosystem summary. Requests count every client; engagement counts only
-// browser-like traffic, and automated traffic is summarized on its own.
+// browsers, and automated traffic is summarized on its own.
 type Overview struct {
 	Requests       Change         `json:"requests"`
 	TrafficClasses ClassCounts    `json:"traffic_classes"`
@@ -115,6 +115,8 @@ type Engagement struct {
 	PagesPerSession *float64     `json:"page_views_per_session"`
 	BounceRate      *float64     `json:"single_page_session_ratio"`
 	MedianDurationS *float64     `json:"median_session_duration_s"`
+	// UnclassifiedPageViews are page views from other and unknown clients, counted apart.
+	UnclassifiedPageViews int64 `json:"unclassified_page_views"`
 }
 
 // AutomatedBrief summarizes declared automated traffic; verification counts cover named agents only.
@@ -174,18 +176,22 @@ type Traffic struct {
 	Statuses []NamedCount `json:"status_classes"`
 	Classes  ClassCounts  `json:"traffic_classes"`
 	Basis    BasisCounts  `json:"classification_basis"`
-	Latency  Latency      `json:"origin_latency_ms"`
-	Bytes    Bytes        `json:"response_bytes"`
-	Audience Audience     `json:"audience"`
-	Routes   []RouteStats `json:"top_routes"`
-	Edge     *Edge        `json:"edge"`
+	// Exclusions are the requests left out of these numbers, by reason.
+	Exclusions []NamedCount `json:"exclusions"`
+	Latency    Latency      `json:"origin_latency_ms"`
+	Bytes      Bytes        `json:"response_bytes"`
+	Audience   Audience     `json:"audience"`
+	Routes     []RouteStats `json:"top_routes"`
+	Edge       *Edge        `json:"edge"`
 }
 
 // BasisCounts says how requests were classified: from their User-Agent, by the coarser rules
-// before the User-Agent was read (and it's no longer available), or not at all for lack of one.
+// before the User-Agent was read (and it's no longer available), not at all because the line
+// never recorded the client (not_logged), or not at all because the client sent none.
 type BasisCounts struct {
 	UserAgent  int64 `json:"user_agent"`
 	Historical int64 `json:"historical"`
+	NotLogged  int64 `json:"not_logged"`
 	None       int64 `json:"none"`
 }
 
@@ -381,7 +387,7 @@ type Event struct {
 // address matched its operator's published list.
 type EventClient struct {
 	Class        string  `json:"traffic_class" enum:"browser|automated|other|unknown"`
-	Basis        string  `json:"basis" enum:"user_agent|historical|none"`
+	Basis        string  `json:"basis" enum:"user_agent|historical|not_logged|none"`
 	Browser      *string `json:"browser"`
 	OS           *string `json:"os"`
 	Agent        *string `json:"agent"`

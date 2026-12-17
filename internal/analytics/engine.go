@@ -54,22 +54,21 @@ var ErrBadCursor = errors.New("invalid cursor")
 
 // Filter is the common query parameters, already validated.
 type Filter struct {
-	From, To time.Time
-	Project  string
-	Service  string
-	Host     string
-	Source   string
-	Event    string
-	Action   string
-	Kind     string
-	Visitor  string
-	Session  string
-	Limit    int
-	Cursor   string
-	Order    string // asc or desc
-	Bucket   string // hour, day or month
-	// Traffic is a traffic class, or browser_like for every class but automated.
-	Traffic      string
+	From, To     time.Time
+	Project      string
+	Service      string
+	Host         string
+	Source       string
+	Event        string
+	Action       string
+	Kind         string
+	Visitor      string
+	Session      string
+	Limit        int
+	Cursor       string
+	Order        string // asc or desc
+	Bucket       string // hour, day or month
+	Traffic      string // a traffic class
 	Agent        string
 	Category     string // an agent category, or ai for the three AI categories
 	Verification string
@@ -77,11 +76,7 @@ type Filter struct {
 
 // trafficCond is the SQL for a traffic class filter on a table alias.
 func trafficCond(w *where, alias, traffic string) {
-	switch traffic {
-	case "":
-	case "browser_like":
-		w.add(alias + ".ua_class <> 'automated'")
-	default:
+	if traffic != "" {
 		w.add(alias+".ua_class = ?", traffic)
 	}
 }
@@ -168,11 +163,7 @@ func sessionWhere(f Filter, from, to time.Time) *where {
 	if f.Visitor != "" {
 		w.add("s.visitor_id = ?", f.Visitor)
 	}
-	switch f.Traffic {
-	case "":
-	case "browser_like":
-		w.add("s.client_group = 'h'")
-	default:
+	if f.Traffic != "" {
 		w.add("s.traffic_class = ?", f.Traffic)
 	}
 	if f.Agent != "" {

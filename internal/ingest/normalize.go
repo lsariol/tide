@@ -47,6 +47,7 @@ func RulesFrom(cfg *config.File) domain.Rules {
 		ExcludedIPs:      cfg.ExcludedIPs,
 		ExcludedAgents:   cfg.Exclusions.UserAgents,
 		ExcludedPaths:    cfg.Exclusions.Paths,
+		ExcludedHosts:    cfg.Exclusions.Hosts,
 	}
 }
 
@@ -197,6 +198,9 @@ func (n *Normalizer) canonicalHTTP(o domain.Observation, a map[string]any) (doma
 	}
 	monitor, _ := a["monitor"].(bool)
 	o.Excluded = n.Rules.Exclusion(o.IP, ua, o.Path, monitor)
+	if o.Excluded == "" && n.Rules.HostExcluded(o.Host) {
+		o.Excluded = "host"
+	}
 	return o, Accepted, ""
 }
 
@@ -231,6 +235,9 @@ func (n *Normalizer) legacyHTTP(o domain.Observation, a map[string]any, l config
 		}
 	}
 	o.Excluded = n.Rules.Exclusion(o.IP, "", o.Path, false)
+	if o.Excluded == "" && n.Rules.HostExcluded(o.Host) {
+		o.Excluded = "host"
+	}
 	return o, Accepted, ""
 }
 

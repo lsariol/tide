@@ -619,6 +619,9 @@
           "none": {
             "type": "integer"
           },
+          "not_logged": {
+            "type": "integer"
+          },
           "user_agent": {
             "type": "integer"
           }
@@ -626,6 +629,7 @@
         "required": [
           "user_agent",
           "historical",
+          "not_logged",
           "none"
         ],
         "type": "object"
@@ -1109,6 +1113,12 @@
           "excluded_requests": {
             "type": "integer"
           },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
           "hosts": {
             "items": {
               "$ref": "#/components/schemas/NamedCount"
@@ -1161,6 +1171,7 @@
           "estimated_bytes",
           "served_from_cache",
           "excluded_requests",
+          "exclusions",
           "traffic_classes",
           "ai_requests",
           "mean_sample_interval",
@@ -1189,6 +1200,9 @@
           "estimated_requests": {
             "type": "integer"
           },
+          "excluded_requests": {
+            "type": "integer"
+          },
           "served_from_cache": {
             "type": "integer"
           }
@@ -1198,7 +1212,8 @@
           "served_from_cache",
           "automated_requests",
           "ai_requests",
-          "estimated_bytes"
+          "estimated_bytes",
+          "excluded_requests"
         ],
         "type": "object"
       },
@@ -1285,6 +1300,9 @@
               }
             ]
           },
+          "unclassified_page_views": {
+            "type": "integer"
+          },
           "visitors": {
             "$ref": "#/components/schemas/VisitorCount"
           }
@@ -1295,7 +1313,8 @@
           "sessions_started",
           "page_views_per_session",
           "single_page_session_ratio",
-          "median_session_duration_s"
+          "median_session_duration_s",
+          "unclassified_page_views"
         ],
         "type": "object"
       },
@@ -1689,6 +1708,7 @@
             "enum": [
               "user_agent",
               "historical",
+              "not_logged",
               "none"
             ],
             "type": "string"
@@ -3327,6 +3347,12 @@
               }
             ]
           },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
           "methods": {
             "items": {
               "$ref": "#/components/schemas/NamedCount"
@@ -3361,6 +3387,7 @@
           "status_classes",
           "traffic_classes",
           "classification_basis",
+          "exclusions",
           "origin_latency_ms",
           "response_bytes",
           "audience",
@@ -4317,7 +4344,7 @@
             }
           },
           {
-            "description": "traffic class: browser, automated, other, unknown, or browser_like for all but automated",
+            "description": "traffic class: browser, automated, other or unknown",
             "in": "query",
             "name": "traffic",
             "required": false,
@@ -4326,8 +4353,7 @@
                 "browser",
                 "automated",
                 "other",
-                "unknown",
-                "browser_like"
+                "unknown"
               ],
               "type": "string"
             }
@@ -5476,7 +5502,7 @@
             }
           },
           {
-            "description": "traffic class: browser, automated, other, unknown, or browser_like for all but automated",
+            "description": "traffic class: browser, automated, other or unknown",
             "in": "query",
             "name": "traffic",
             "required": false,
@@ -5485,8 +5511,7 @@
                 "browser",
                 "automated",
                 "other",
-                "unknown",
-                "browser_like"
+                "unknown"
               ],
               "type": "string"
             }
@@ -6169,7 +6194,7 @@
             }
           },
           {
-            "description": "traffic class: browser, automated, other, unknown, or browser_like for all but automated",
+            "description": "traffic class: browser, automated, other or unknown",
             "in": "query",
             "name": "traffic",
             "required": false,
@@ -6178,8 +6203,7 @@
                 "browser",
                 "automated",
                 "other",
-                "unknown",
-                "browser_like"
+                "unknown"
               ],
               "type": "string"
             }
@@ -6578,7 +6602,7 @@
             }
           },
           {
-            "description": "traffic class: browser, automated, other, unknown, or browser_like for all but automated",
+            "description": "traffic class: browser, automated, other or unknown",
             "in": "query",
             "name": "traffic",
             "required": false,
@@ -6587,8 +6611,7 @@
                 "browser",
                 "automated",
                 "other",
-                "unknown",
-                "browser_like"
+                "unknown"
               ],
               "type": "string"
             }

@@ -130,8 +130,8 @@ var (
 	clientParams = []string{"traffic", "agent", "category", "verification"}
 )
 
-// Traffic classes a request can be filtered by; browser_like is every class but automated.
-var trafficValues = []string{"browser", "automated", "other", "unknown", "browser_like"}
+// Traffic classes a request can be filtered by.
+var trafficValues = []string{"browser", "automated", "other", "unknown"}
 
 // categoryValues are the agent categories a filter takes, and ai for the three AI ones.
 var categoryValues = func() []string {

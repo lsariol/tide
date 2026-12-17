@@ -74,7 +74,7 @@ var paramDoc = map[string]string{
 	"event": "canonical event name", "action": "canonical action", "limit": "1 to 500, default 100", "cursor": "next_cursor from the previous page",
 	"order": "asc or desc, default desc", "bucket": "hour (ranges up to 31 days), day or month", "kind": "http, auth, security or custom",
 	"visitor": "visitor ID", "session": "session ID",
-	"traffic":      "traffic class: browser, automated, other, unknown, or browser_like for all but automated",
+	"traffic":      "traffic class: browser, automated, other or unknown",
 	"agent":        "agent ID from /v1/catalog",
 	"category":     "agent category from /v1/catalog, or ai for ai_crawler, ai_search and ai_assistant",
 	"verification": "verified, failed or unverified: what the agent's address said about its declared identity",
