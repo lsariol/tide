@@ -2,6 +2,25 @@
 
 All notable changes to Tide. Versions follow [semantic versioning](https://semver.org).
 
+## v0.1.1 (2026-12-17)
+
+Corrections from the first days of real traffic: engagement now counts browsers only, excluded traffic is reported by reason, and delays mean lateness.
+
+### Added
+- **`exclusions.hosts`** in the settings: hostnames left out everywhere, at the origin and at the edge, such as a private dashboard's. A host's `www.` form counts for the project its bare form belongs to.
+- **Exclusions by reason**: `exclusions` in `/v1/traffic` for the origin and in its `edge` section, and `excluded_requests` in the overview's `edge`, so traffic left out of the figures stays visible.
+- **`unclassified_page_views`** in the overview's `engagement`: page views from clients that are neither a browser nor declared automation, or whose client wasn't seen.
+- **The `not_logged` classification basis** for requests from hand-written request lines, which never recorded the client: they stay `unknown`, and the basis says why.
+
+### Changed
+- **Engagement counts browsers only.** Page views, visitors, sessions, audiences, journeys and AI referrals count `browser` traffic; `other` and `unknown` clients, almost always scripts or lines without a client, no longer count as engagement.
+- **Sessions:** requests from `other` and `unknown` clients have their own sessions, apart from a visitor's browser sessions. Sign-in decisions and custom events, which carry no client, still join the browser's.
+- **`delay_seconds`** is how late a source is: unchanged for feeds and windows; how long a refresh is overdue for an address list (0 on schedule); null for a finished history pass.
+- **`tide rebuild`** applies the settings' hosts to stored edge estimates (projects and host exclusions) and gives edge rows stored before this version their exclusion reason; its report counts `edge_rows_changed`.
+
+### Breaking
+- **The `traffic` filter no longer takes `browser_like`**; use `browser`.
+
 ## v0.1.0 (2026-12-17)
 
 Tells people apart from automated traffic. Tide now names the crawlers, AI agents and tools among its requests, verifies the ones that publish their addresses, measures engagement from browser-like traffic only, counts visits from AI services, and adds Cloudflare's estimate of everything the edge served. The API's schema version is now 2, and the settings file changes shape.
