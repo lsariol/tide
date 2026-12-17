@@ -187,7 +187,7 @@ scripts/test-db.sh down
 
 ## Deployment
 
-`docker-compose.yml` is written for [Lighthouse](https://github.com/lsariol/lighthouse), which deploys each version tag. It expects an external Docker network named `spark` with Postgres and Blackbox on it, reads its secrets from the environment, and mounts the settings file read-only from the host. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+`docker-compose.yml` is written for [Lighthouse](https://github.com/lsariol/lighthouse), which deploys each version tag. It expects an external Docker network named `spark` with Postgres and Blackbox on it, reads its secrets from the environment, and mounts the settings file read-only from the host. It passes every secret it names, both Cloudflare tokens included, so each must exist before a deployment, even while its source is off in the settings. The service carries the label `com.mobasity.group: app`, which tells monitoring it's an application rather than infrastructure the server depends on. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

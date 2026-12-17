@@ -30,11 +30,14 @@ services:
       - TIDE_VISITOR_HMAC_SECRET=${TIDE_VISITOR_HMAC_SECRET}
       - SHARED_BLACKBOX_TIDE_TOKEN=${SHARED_BLACKBOX_TIDE_TOKEN}
       - SHARED_TIDE_VISTA_TOKEN=${SHARED_TIDE_VISTA_TOKEN}
-      # Optional: each line is added in the release that turns its consumer or source on,
+      # Cloudflare's read-only tokens; each source stays off until tide.yaml enables it.
+      - TIDE_CLOUDFLARE_ACCESS_TOKEN=${TIDE_CLOUDFLARE_ACCESS_TOKEN}
+      - TIDE_CLOUDFLARE_ANALYTICS_TOKEN=${TIDE_CLOUDFLARE_ANALYTICS_TOKEN}
+      # Optional: added in the release that turns its consumer on,
       # since every ${KEY} here must exist in the secret store before a deploy.
       # - SHARED_TIDE_SONAR_TOKEN=${SHARED_TIDE_SONAR_TOKEN}
-      # - TIDE_CLOUDFLARE_ACCESS_TOKEN=${TIDE_CLOUDFLARE_ACCESS_TOKEN}
-      # - TIDE_CLOUDFLARE_ANALYTICS_TOKEN=${TIDE_CLOUDFLARE_ANALYTICS_TOKEN}
+    labels:
+      com.mobasity.group: app                    # an app, not infrastructure Spark depends on
     volumes:
       - /srv/server/storage/tide/config:/etc/tide:ro   # tide.yaml; without it Tide runs on its defaults
     healthcheck:
