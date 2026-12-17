@@ -2,6 +2,19 @@
 
 All notable changes to Tide. Versions follow [semantic versioning](https://semver.org).
 
+## v0.1.2 (2026-12-17)
+
+Operational traffic: every hostname's collected traffic in one answer, excluded requests included, so Tide can be the only source of HTTP traffic figures. Earlier hourly history from Sonar can be imported once for the days before Tide's own edge estimates.
+
+### Added
+- **`GET /v1/hosts`**, the operational view: for every hostname, every project and in total, all requests Tide collected at the edge and at the origin, split into included (what the audience figures count), excluded (by reason) and, at the edge, imported; status classes, bytes, cache hits and a trend. Every host is answered, not the top few, and `host` takes up to 100 names separated by commas. Each bucket says what covers it, so zero and unknown are told apart; a host Tide never read a request line for has unknown origin traffic, not zero.
+- **Imported edge history** (`tide.edge_history`, migration `00005_edge_history.sql`): hourly requests, 5xx answers and bytes per hostname kept by an earlier collector, for the hours before the edge source first read. Collection never writes it; the API ignores any imported hour that Tide's own estimates cover, so nothing is counted twice; the audience figures never include it.
+- **`scripts/db/import-sonar-traffic.sql`**, a one-time import of Sonar's `traffic_hours` from a CSV export: host names normalized as Tide stores them, only the hours before Tide's own estimates, safe to run again.
+
+### Changed
+- **`tide rebuild`** also assigns imported hours' hosts to projects from the settings.
+- **`/v1/storage`** reports `edge_history` as its own category.
+
 ## v0.1.1 (2026-12-17)
 
 Corrections from the first days of real traffic: engagement now counts browsers only, excluded traffic is reported by reason, and delays mean lateness.

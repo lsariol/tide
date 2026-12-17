@@ -26,6 +26,7 @@ const (
 	maxHourRange = 31 * 24 * time.Hour
 	queryTimeout = 10 * time.Second
 	concurrent   = 8
+	maxHosts     = 100
 )
 
 // Auditor records who read visitor detail; Tide refuses the read if it can't.
@@ -118,6 +119,7 @@ type endpoint struct {
 	Scope    scope
 	Params   []string
 	Range    time.Duration // the default range; 0 for none
+	HostList bool          // host takes several names, separated by commas
 	Summary  string
 	Response any
 	handle   func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error)
@@ -220,11 +222,30 @@ func (s *Server) parseFilter(ctx context.Context, r *http.Request, ep endpoint) 
 	}
 	for _, name := range []string{"service", "host", "source", "event", "action"} {
 		v := q.Get(name)
+		if name == "host" && ep.HostList {
+			continue
+		}
 		if v != "" && !labelPattern.MatchString(v) {
 			return f, bad("invalid_parameter", "%s must be up to 128 letters, digits, _, ., : or -", name)
 		}
 	}
 	f.Service, f.Host, f.Source, f.Event, f.Action = q.Get("service"), strings.ToLower(q.Get("host")), q.Get("source"), q.Get("event"), q.Get("action")
+	if ep.HostList && q.Has("host") {
+		f.Host = ""
+		seen := map[string]bool{}
+		for _, h := range strings.Split(q.Get("host"), ",") {
+			if !labelPattern.MatchString(h) {
+				return f, bad("invalid_parameter", "host must be host names separated by commas, each up to 128 letters, digits, _, ., : or -")
+			}
+			if h = domain.CleanHost(h); !seen[h] {
+				seen[h] = true
+				f.Hosts = append(f.Hosts, h)
+			}
+		}
+		if len(f.Hosts) > maxHosts {
+			return f, bad("invalid_parameter", "host takes at most %d names; leave it out for every host", maxHosts)
+		}
+	}
 	if v := q.Get("project"); v != "" {
 		if !labelPattern.MatchString(v) {
 			return f, bad("invalid_parameter", "project must be a project ID or alias")

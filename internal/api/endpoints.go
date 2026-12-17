@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lsariol/tide/internal/analytics"
+	"github.com/lsariol/tide/internal/domain"
 )
 
 // endpoints is the API's one table: routes, scopes, parameters, defaults and response types.
@@ -44,6 +45,13 @@ func (s *Server) endpoints() []endpoint {
 			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
 				t, err := en.Traffic(ctx, f)
 				return t, rangeOf(f), nil, err
+			}},
+		{Path: "/v1/hosts", Scope: analyticsRead, Params: params(rangeParams, []string{"project", "host", "bucket"}), Range: week, HostList: true,
+			Summary:  "Operational traffic: every hostname and project with all collected requests, excluded ones included by reason, statuses, bytes and trends, at the edge (imported history before Tide's own) and the origin",
+			Response: analytics.Hosts{},
+			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
+				v, err := en.Hosts(ctx, f)
+				return v, rangeOf(f), []string{domain.SourceBlackbox, domain.SourceEdge}, err
 			}},
 		{Path: "/v1/projects", Scope: analyticsRead, Params: rangeParams, Range: week,
 			Summary: "Every project with its aliases, hosts, services and counts", Response: []analytics.ProjectSummary{},

@@ -1262,6 +1262,68 @@
         ],
         "type": "object"
       },
+      "EdgeCoverage": {
+        "properties": {
+          "detailed_from": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detailed_to": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "historical_from": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "historical_sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "historical_to": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "detailed_from",
+          "detailed_to",
+          "historical_from",
+          "historical_to",
+          "historical_sources"
+        ],
+        "type": "object"
+      },
       "Engagement": {
         "properties": {
           "median_session_duration_s": {
@@ -1902,6 +1964,395 @@
         "required": [
           "status",
           "version"
+        ],
+        "type": "object"
+      },
+      "HostBucket": {
+        "properties": {
+          "edge_hours": {
+            "type": "integer"
+          },
+          "historical_hours": {
+            "type": "integer"
+          },
+          "hours": {
+            "type": "integer"
+          },
+          "origin_observed": {
+            "type": "boolean"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "hours",
+          "edge_hours",
+          "historical_hours",
+          "origin_observed"
+        ],
+        "type": "object"
+      },
+      "HostEdge": {
+        "properties": {
+          "bytes": {
+            "type": "integer"
+          },
+          "excluded_requests": {
+            "type": "integer"
+          },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "historical_requests": {
+            "type": "integer"
+          },
+          "included_requests": {
+            "type": "integer"
+          },
+          "mean_sample_interval": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "served_from_cache": {
+            "type": "integer"
+          },
+          "status_classes": {
+            "$ref": "#/components/schemas/StatusClasses"
+          }
+        },
+        "required": [
+          "requests",
+          "included_requests",
+          "excluded_requests",
+          "exclusions",
+          "historical_requests",
+          "status_classes",
+          "bytes",
+          "served_from_cache",
+          "mean_sample_interval"
+        ],
+        "type": "object"
+      },
+      "HostOrigin": {
+        "properties": {
+          "bytes_observed": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bytes_samples": {
+            "type": "integer"
+          },
+          "excluded_requests": {
+            "type": "integer"
+          },
+          "exclusions": {
+            "items": {
+              "$ref": "#/components/schemas/NamedCount"
+            },
+            "type": "array"
+          },
+          "included_requests": {
+            "type": "integer"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "status_classes": {
+            "$ref": "#/components/schemas/StatusClasses"
+          }
+        },
+        "required": [
+          "requests",
+          "included_requests",
+          "excluded_requests",
+          "exclusions",
+          "status_classes",
+          "bytes_observed",
+          "bytes_samples"
+        ],
+        "type": "object"
+      },
+      "HostPoint": {
+        "properties": {
+          "edge_bytes": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "edge_included_requests": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "edge_requests": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "edge_responses_5xx": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin_requests": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin_responses_5xx": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "edge_requests",
+          "edge_included_requests",
+          "edge_responses_5xx",
+          "edge_bytes",
+          "origin_requests",
+          "origin_responses_5xx"
+        ],
+        "type": "object"
+      },
+      "HostProject": {
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "edge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HostEdge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HostOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/HostPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "aliases",
+          "hosts",
+          "edge",
+          "origin",
+          "trend"
+        ],
+        "type": "object"
+      },
+      "HostTotals": {
+        "properties": {
+          "edge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HostEdge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hosts": {
+            "type": "integer"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HostOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/HostPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hosts",
+          "edge",
+          "origin",
+          "trend"
+        ],
+        "type": "object"
+      },
+      "HostTraffic": {
+        "properties": {
+          "edge": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HostEdge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "host": {
+            "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HostOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "project": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/HostPoint"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "host",
+          "project",
+          "edge",
+          "origin",
+          "trend"
+        ],
+        "type": "object"
+      },
+      "Hosts": {
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/HostBucket"
+            },
+            "type": "array"
+          },
+          "edge_coverage": {
+            "$ref": "#/components/schemas/EdgeCoverage"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/HostTraffic"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/HostProject"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/HostTotals"
+          }
+        },
+        "required": [
+          "edge_coverage",
+          "totals",
+          "hosts",
+          "projects",
+          "buckets"
         ],
         "type": "object"
       },
@@ -3120,6 +3571,37 @@
         ],
         "type": "object"
       },
+      "StatusClasses": {
+        "properties": {
+          "1xx": {
+            "type": "integer"
+          },
+          "2xx": {
+            "type": "integer"
+          },
+          "3xx": {
+            "type": "integer"
+          },
+          "4xx": {
+            "type": "integer"
+          },
+          "5xx": {
+            "type": "integer"
+          },
+          "unknown": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "1xx",
+          "2xx",
+          "3xx",
+          "4xx",
+          "5xx",
+          "unknown"
+        ],
+        "type": "object"
+      },
       "Step": {
         "properties": {
           "evidence": {
@@ -3794,7 +4276,7 @@
             }
           },
           {
-            "description": "host name",
+            "description": "host name; /v1/hosts takes up to 100, separated by commas",
             "in": "query",
             "name": "host",
             "required": false,
@@ -3999,7 +4481,7 @@
             }
           },
           {
-            "description": "host name",
+            "description": "host name; /v1/hosts takes up to 100, separated by commas",
             "in": "query",
             "name": "host",
             "required": false,
@@ -4308,7 +4790,7 @@
             }
           },
           {
-            "description": "host name",
+            "description": "host name; /v1/hosts takes up to 100, separated by commas",
             "in": "query",
             "name": "host",
             "required": false,
@@ -4583,6 +5065,172 @@
         "x-scope": "analytics:read"
       }
     },
+    "/v1/hosts": {
+      "get": {
+        "parameters": [
+          {
+            "description": "RFC 3339 start, inclusive; defaults to to minus the endpoint's default range",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 3339 end, exclusive; defaults to now",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "stable project ID or alias",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "host name; /v1/hosts takes up to 100, separated by commas",
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "hour (ranges up to 31 days), day or month",
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "enum": [
+                "hour",
+                "day",
+                "month"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "coverage": {
+                      "$ref": "#/components/schemas/Coverage"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Hosts"
+                    },
+                    "generated_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "range": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Range"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "schema_version": {
+                      "const": 2,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "schema_version",
+                    "data",
+                    "range",
+                    "coverage",
+                    "generated_at"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK; Cache-Control: no-store"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "invalid_parameter, unknown_parameter, invalid_range or invalid_cursor"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unauthorized: no token, or not a consumer's"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "forbidden: the consumer lacks the scope"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "rate_limited: too many queries at once; Retry-After: 1"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "unavailable or timeout: the database couldn't answer"
+          }
+        },
+        "summary": "Operational traffic: every hostname and project with all collected requests, excluded ones included by reason, statuses, bytes and trends, at the edge (imported history before Tide's own) and the origin",
+        "x-default-range": "168h0m0s",
+        "x-scope": "analytics:read"
+      }
+    },
     "/v1/openapi.json": {
       "get": {
         "parameters": null,
@@ -4703,7 +5351,7 @@
             }
           },
           {
-            "description": "host name",
+            "description": "host name; /v1/hosts takes up to 100, separated by commas",
             "in": "query",
             "name": "host",
             "required": false,
@@ -5189,7 +5837,7 @@
             }
           },
           {
-            "description": "host name",
+            "description": "host name; /v1/hosts takes up to 100, separated by commas",
             "in": "query",
             "name": "host",
             "required": false,
@@ -5341,7 +5989,7 @@
             }
           },
           {
-            "description": "host name",
+            "description": "host name; /v1/hosts takes up to 100, separated by commas",
             "in": "query",
             "name": "host",
             "required": false,
@@ -6158,7 +6806,7 @@
             }
           },
           {
-            "description": "host name",
+            "description": "host name; /v1/hosts takes up to 100, separated by commas",
             "in": "query",
             "name": "host",
             "required": false,
@@ -6566,7 +7214,7 @@
             }
           },
           {
-            "description": "host name",
+            "description": "host name; /v1/hosts takes up to 100, separated by commas",
             "in": "query",
             "name": "host",
             "required": false,

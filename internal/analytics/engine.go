@@ -58,6 +58,7 @@ type Filter struct {
 	Project      string
 	Service      string
 	Host         string
+	Hosts        []string // /v1/hosts: any of these hosts
 	Source       string
 	Event        string
 	Action       string

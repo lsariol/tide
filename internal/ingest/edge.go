@@ -282,19 +282,12 @@ func hostProjects(ctx context.Context, tx pgx.Tx, cfg *config.File) (map[string]
 
 // RefreshEdge applies the settings file's hosts to stored edge rows: their project, and the host
 // exclusions. Rows excluded before reasons were kept get theirs: the path rule if it matches, the
-// User-Agent rule otherwise, the only two that applied. It returns the rows changed.
+// User-Agent rule otherwise, the only two that applied. Imported hours get their hosts' projects
+// too, and are otherwise kept as imported. It returns the rows changed.
 func RefreshEdge(ctx context.Context, tx pgx.Tx, cfg *config.File, rules domain.Rules) (int64, error) {
 	hostMap, err := hostProjects(ctx, tx, cfg)
 	if err != nil {
 		return 0, err
-	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT host FROM tide.edge_traffic`)
-	if err != nil {
-		return 0, fmt.Errorf("database: reading edge hosts: %w", err)
-	}
-	hosts, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return 0, fmt.Errorf("database: reading edge hosts: %w", err)
 	}
 	var changed int64
 	exec := func(q string, args ...any) error {
@@ -304,6 +297,28 @@ func RefreshEdge(ctx context.Context, tx pgx.Tx, cfg *config.File, rules domain.
 		}
 		changed += tag.RowsAffected()
 		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT host FROM tide.edge_history`)
+	if err != nil {
+		return 0, fmt.Errorf("database: reading imported hosts: %w", err)
+	}
+	hosts, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, fmt.Errorf("database: reading imported hosts: %w", err)
+	}
+	for _, h := range hosts {
+		if err := exec(`UPDATE tide.edge_history SET project_id = $2 WHERE host = $1 AND project_id IS DISTINCT FROM $2`,
+			h, ns(domain.HostProject(hostMap, h))); err != nil {
+			return 0, err
+		}
+	}
+	rows, err = tx.Query(ctx, `SELECT DISTINCT host FROM tide.edge_traffic`)
+	if err != nil {
+		return 0, fmt.Errorf("database: reading edge hosts: %w", err)
+	}
+	hosts, err = pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, fmt.Errorf("database: reading edge hosts: %w", err)
 	}
 	for _, h := range hosts {
 		if err := exec(`UPDATE tide.edge_traffic SET project_id = $2 WHERE host = $1 AND project_id IS DISTINCT FROM $2`,

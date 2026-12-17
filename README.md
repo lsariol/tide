@@ -10,6 +10,7 @@ Tide is a self-hosted, privacy-conscious analytics service for a small set of we
 - **Declared versus verified.** Anyone can copy a crawler's name. Where an operator publishes the addresses its agent uses (Google, Bing, OpenAI, Anthropic, Perplexity, Apple, DuckDuckGo and Common Crawl), Tide checks each request against that list and records it as verified or failed. Other agents stay unverified.
 - **Engagement apart from automation.** Page views, visitors and sessions in the engagement figures count browser traffic only. Software that is neither a browser nor declared automation, and requests whose client wasn't seen, are almost always scripts: their page views are reported apart as unclassified. Every automated client has its own sessions, and so do those other clients, so a crawler or script on the same address as a person never joins or splits that person's visit. Visits that arrive from an AI service's link (ChatGPT, Perplexity, Claude, Gemini, Copilot and others) are counted as AI referrals.
 - **Cloudflare's edge view, kept apart.** With the Cloudflare analytics token, Tide also reads Cloudflare's hourly estimate of every request the zone served, cached ones included, from the analytics available on the Free plan. These estimates are reported beside the origin's counts and never added to them. The edge has no client addresses, so only the user-agent, path and host exclusions apply there: what they leave out (a monitor's checks, a private tool's hostname) is counted apart by reason, at the edge and at the origin, so the whole of the traffic stays visible. A host that isn't listed under a project but is the `www.` form of one counts for that project.
+- **Operational and audience views of the same traffic.** The audience figures leave out what the exclusions say (monitors, your own address, health checks, private hostnames). The operational view, `/v1/hosts`, counts everything Tide collected for every hostname and project, with what was excluded itemized by reason, so the two always reconcile: a host's requests are its included plus its excluded ones. Hourly traffic kept by an earlier collector can be imported once for the time before Tide's own edge estimates begin; it's labeled as imported, keeps only the figures that collector had, and never overlaps Tide's own.
 - **Visitors without storing who they are.** A visitor is a keyed hash (HMAC-SHA256) of the client address within a fixed 90-day window, shown as an opaque label such as `Visitor #A82F…`. IDs never link across windows. Each request's address is kept in a table the API's read-only database role can't open. The one address behind each visitor is kept for the visitor detail endpoint, the only answer that shows it, and every read of it is audited.
 - **Sessions with their evidence.** A session continues within 15 minutes of activity. It extends to 60 minutes only on the same page, or with an observed referrer from the page before. Late events recompute the sessions they touch. Each step in a journey says whether it was observed (a referrer) or inferred (chronology).
 - **Honest coverage.** Every answer says which sources it rests on, whether they were current, sampled or failing, and which known gaps fall in its range. Unknown values are `null`, never zero.
@@ -53,6 +54,7 @@ Tide listens on port 4040 on its Docker network and is never published. It answe
 | `GET /v1/agents` | Automated traffic: totals, verification, categories, operators, each named agent's requests, pages, errors, bytes and projects, unnamed bots by the name they declare, paths, projects, a trend and the edge estimate |
 | `GET /v1/agents/{id}` | One agent from the catalog: its counts, paths, projects, a trend, recent requests and its edge estimate |
 | `GET /v1/catalog` | The agents Tide recognizes, the categories, the AI services it counts referrals from, and each address list with its state |
+| `GET /v1/hosts` | Operational traffic for every hostname and project: all requests Tide collected at the edge and at the origin, excluded ones included and itemized by reason, status classes, bytes, cache hits and a trend, with what covers each bucket |
 | `GET /v1/projects`, `GET /v1/projects/{id}` | Projects with their aliases, hosts and services, and one project's traffic and custom events |
 | `GET /v1/visitors`, `GET /v1/visitors/{id}` | Visitors active in a range, and one visitor's addresses and recent sessions |
 | `GET /v1/sessions`, `GET /v1/sessions/{id}` | Sessions that started in a range, and one session's timeline and transitions |
@@ -61,7 +63,7 @@ Tide listens on port 4040 on its Docker network and is never published. It answe
 | `GET /v1/transitions` | Directed moves between projects and hosts, observed versus inferred, and visitor overlap |
 | `GET /v1/security` | Access decisions and sampled security actions |
 
-Ranges are UTC and half-open, `[from, to)`, given as RFC 3339 times: seven days up to now by default (one day for `/v1/events`), and at most 366 days. Lists take `limit` (1 to 500) and an opaque `cursor`. Unknown parameters are refused. `/v1/traffic`, `/v1/visitors` and `/v1/events` take these client filters; `/v1/sessions` takes `traffic` and `agent`, `/v1/agents` `category` and `verification`, and `/v1/agents/{id}` `verification`:
+Ranges are UTC and half-open, `[from, to)`, given as RFC 3339 times: seven days up to now by default (one day for `/v1/events`), and at most 366 days. Lists take `limit` (1 to 500) and an opaque `cursor`. Unknown parameters are refused. `/v1/hosts` answers every host by default, and its `host` parameter takes up to 100 names separated by commas. `/v1/traffic`, `/v1/visitors` and `/v1/events` take these client filters; `/v1/sessions` takes `traffic` and `agent`, `/v1/agents` `category` and `verification`, and `/v1/agents/{id}` `verification`:
 
 | Parameter | Values |
 |---|---|
@@ -83,6 +85,29 @@ Every analytical answer has the same envelope:
 ```
 
 `coverage.state` is `complete_within_observed_scope`, `partial`, `sampled`, `unknown`, `disabled` or `stale`. Edge estimates count as sampled. A range spanning several 90-day windows counts `visitor_windows`, not visitors, since one person is a different visitor in each window. Errors are `{"error": {"code": "...", "message": "..."}}`, with one of these codes: `unauthorized` (401), `forbidden` (403), `unknown_parameter`, `invalid_parameter`, `invalid_range` or `invalid_cursor` (400), `not_found` (404), `method_not_allowed` (405), `rate_limited` (429, with `Retry-After`), and `unavailable` or `timeout` (503).
+
+### Operational traffic
+
+`GET /v1/hosts` (`analytics:read`) takes `from`, `to`, `project`, `host` and `bucket` (`hour`, `day` or `month`). For each host, for each project and in total it gives:
+
+- **`edge`**: Cloudflare's estimates of every request the host's visitors made, cached, excluded and imported ones included. `requests` is `included_requests` (what the audience figures count) plus `excluded_requests` (itemized in `exclusions`) plus `historical_requests` (imported hours, which carry no exclusion, class or status beyond their 5xx answers, so the rest of their requests count as status `unknown`). `edge` is `null` when no edge figures cover the range.
+- **`origin`**: every request line Tide read for the host, excluded ones included, with the same split. It's `null` for a host Tide has never read a request line for, whose origin traffic is unknown rather than zero.
+- **`trend`**: the buckets with traffic. The answer's `buckets` say what covers each bucket (`edge_hours`, `historical_hours`, `origin_observed`), so a bucket missing from a trend is zero where it's covered and unknown where it isn't. `edge_coverage` says where Tide's own edge estimates start and where imported hours end.
+
+Edge and origin figures are never added together, and an imported hour is never counted once Tide's own estimates cover it.
+
+### Importing earlier traffic history
+
+`tide.edge_history` holds hourly requests, 5xx answers and bytes per hostname that an earlier collector kept, for the hours before Tide's edge source first read. [`scripts/db/import-sonar-traffic.sql`](scripts/db/import-sonar-traffic.sql) imports [Sonar](https://github.com/lsariol/sonar)'s `traffic_hours` once, as the app's database role, from a CSV export:
+
+```bash
+psql "$TIDE_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -c 'CREATE TEMP TABLE sonar_traffic (host text, hour timestamptz, requests bigint, errors_5xx bigint, bytes bigint)' \
+  -c '\copy sonar_traffic FROM pstdin WITH (FORMAT csv)' \
+  -f scripts/db/import-sonar-traffic.sql < sonar-traffic.csv
+```
+
+It normalizes host names as Tide stores them, keeps only the hours before Tide's own estimates, refuses to run before the edge source has read once, and changes nothing when run again. Collection never writes the table, and `tide rebuild` only assigns its hosts to projects again. `DELETE FROM tide.edge_history WHERE source = 'sonar'` undoes it.
 
 ### Identifiers and pagination
 
@@ -119,7 +144,7 @@ docker exec -it tide /tide rebuild
 |---|---|
 | `serve` | Runs the API, the source workers and the storage checks |
 | `health` | The container's healthcheck. It fails until the server has migrated its database and opened its connections, then passes while the server answers. |
-| `rebuild [--apply]` | Derives events, visitors and sessions again from stored observations, under a lock that pauses ingestion, verifying agents against the address lists last loaded. It also applies the settings' hosts to the stored edge estimates: their projects and host exclusions. Without `--apply` it reports what would change and rolls back. |
+| `rebuild [--apply]` | Derives events, visitors and sessions again from stored observations, under a lock that pauses ingestion, verifying agents against the address lists last loaded. It also applies the settings' hosts to the stored edge estimates (their projects and host exclusions) and to imported hours (their projects). Without `--apply` it reports what would change and rolls back. |
 | `forget (--ip <address> \| --visitor <id>) [--apply]` | Deletes one address's observations, events, visitors and sessions, and records a keyed suppression so replays stay deleted. It reports counts, never the address. |
 | `version`, `help [command]` | Setup |
 

@@ -117,6 +117,13 @@ func TestPerformance(t *testing.T) {
 		}
 	}
 	edgeElapsed := time.Since(eb)
+	// Six days imported from an earlier collector before the edge's first hour, as after the Sonar import.
+	if _, err := db.Store.Write.Exec(ctx, `INSERT INTO tide.edge_history (host, hour, project_id, requests, errors_5xx, bytes, source)
+		SELECT h.host, t, NULL, 40, 1, 120000, 'sonar' FROM generate_series($1::timestamptz, $2::timestamptz - interval '1 hour', interval '1 hour') t,
+		(VALUES ('www.example.com'), ('personal.example.com'), ('status.example.com')) h(host)`,
+		end.Add(-time.Duration(days+6)*24*time.Hour), end.Add(-time.Duration(days)*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Store.Write.Exec(ctx, `ANALYZE`); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +157,7 @@ func TestPerformance(t *testing.T) {
 		for _, path := range []string{"/v1/overview?" + q, "/v1/traffic?" + q, "/v1/projects?" + q, "/v1/visitors?" + q,
 			"/v1/sessions?" + q, "/v1/events?" + q, "/v1/referrals?" + q, "/v1/transitions?" + q, "/v1/security?" + q,
 			"/v1/projects/example-site?" + q, "/v1/agents?" + q, "/v1/agents/gptbot?" + q, "/v1/traffic?traffic=automated&" + q,
-			"/v1/sessions/" + sess} {
+			"/v1/hosts?" + q, "/v1/hosts?bucket=hour&" + q, "/v1/sessions/" + sess} {
 			var ds []time.Duration
 			for i := 0; i < 20; i++ {
 				st := time.Now()
@@ -167,6 +174,17 @@ func TestPerformance(t *testing.T) {
 			t.Logf("query %2dd %-36s p50 %7s p95 %7s", span, name, pct(ds, 50), pct(ds, 95))
 		}
 	}
+	// Operational traffic over the imported days and the edge's own.
+	q := fmt.Sprintf("from=%s&to=%s", end.Add(-time.Duration(days+6)*24*time.Hour).Format(time.RFC3339), end.Format(time.RFC3339))
+	var hds []time.Duration
+	for i := 0; i < 20; i++ {
+		st := time.Now()
+		if w := get(srv, "/v1/hosts?"+q, vistaToken); w.Code != 200 {
+			t.Fatalf("hosts with history: %d %s", w.Code, w.Body)
+		}
+		hds = append(hds, time.Since(st))
+	}
+	t.Logf("query %2dd %-36s p50 %7s p95 %7s", days+6, "/v1/hosts (6 days imported)", pct(hds, 50), pct(hds, 95))
 	for _, span := range []int{7, 30} {
 		f := analytics.Filter{From: end.Add(-time.Duration(span) * 24 * time.Hour), To: end, Bucket: "day"}
 		var ds []time.Duration
