@@ -1,0 +1,15 @@
+# Local development, with values from .env: docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+
+services:
+  tide:
+    environment:
+      - APP_ENV=dev
+      # Optional consumers and sources: left empty, each stays off.
+      - SHARED_TIDE_VISTA_TOKEN=${SHARED_TIDE_VISTA_TOKEN:-}
+      - SHARED_TIDE_SONAR_TOKEN=${SHARED_TIDE_SONAR_TOKEN:-}
+      - TIDE_CLOUDFLARE_ACCESS_TOKEN=${TIDE_CLOUDFLARE_ACCESS_TOKEN:-}
+      - TIDE_CLOUDFLARE_ANALYTICS_TOKEN=${TIDE_CLOUDFLARE_ANALYTICS_TOKEN:-}
+    volumes: !override
+      - ./.dev/config:/etc/tide:ro
+    ports:
+      - "127.0.0.1:4041:4040"

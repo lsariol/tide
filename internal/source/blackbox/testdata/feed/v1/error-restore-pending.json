@@ -1,0 +1,7 @@
+{
+  "body": {
+    "error": "Blackbox's database was restored from a backup, and the feed starts a new epoch with the next line it saves. Keep your cursor and retry later: it then answers epoch_mismatch, and you start again without one",
+    "code": "restore_pending"
+  },
+  "status": 503
+}

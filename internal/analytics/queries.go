@@ -1,0 +1,426 @@
+package analytics
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lsariol/tide/internal/domain"
+)
+
+// httpCanonical is a canonical, non-excluded request.
+const httpCanonical = "e.kind = 'http' AND e.excluded IS NULL"
+
+func change(cur int64, prev *int64) Change {
+	c := Change{Current: cur, Previous: prev}
+	if prev != nil && *prev > 0 {
+		r := float64(cur-*prev) / float64(*prev)
+		c.Ratio = &r
+	}
+	return c
+}
+
+// totals counts requests, page views and sessions for the range and the period before it.
+func (e *Engine) totals(ctx context.Context, f Filter) (req, pv, sess Change, err error) {
+	d := f.To.Sub(f.From)
+	prevFrom := f.From.Add(-d)
+	w := eventWhere(f, prevFrom, f.To)
+	split := len(w.args) + 1
+	w.args = append(w.args, f.From)
+	var cr, cp, pr, pp int64
+	err = e.DB.QueryRow(ctx, fmt.Sprintf(`SELECT
+		count(*) FILTER (WHERE %[1]s AND e.occurred_at >= $%[2]d),
+		count(*) FILTER (WHERE e.is_page_view AND e.occurred_at >= $%[2]d),
+		count(*) FILTER (WHERE %[1]s AND e.occurred_at < $%[2]d),
+		count(*) FILTER (WHERE e.is_page_view AND e.occurred_at < $%[2]d)
+		FROM tide.events e WHERE %[3]s`, httpCanonical, split, w.sql()), w.args...).Scan(&cr, &cp, &pr, &pp)
+	if err != nil {
+		return req, pv, sess, fmt.Errorf("database: counting requests: %w", err)
+	}
+	sw := sessionWhere(f, prevFrom, f.To)
+	sSplit := len(sw.args) + 1
+	sw.args = append(sw.args, f.From)
+	var cs, ps int64
+	err = e.DB.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FILTER (WHERE s.started_at >= $%[1]d), count(*) FILTER (WHERE s.started_at < $%[1]d)
+		FROM tide.sessions s WHERE %[2]s`, sSplit, sw.sql()), sw.args...).Scan(&cs, &ps)
+	if err != nil {
+		return req, pv, sess, fmt.Errorf("database: counting sessions: %w", err)
+	}
+	first, err := e.firstObservation(ctx)
+	if err != nil {
+		return req, pv, sess, err
+	}
+	known := first != nil && !first.After(prevFrom)
+	ptr := func(v int64) *int64 {
+		if !known {
+			return nil
+		}
+		return &v
+	}
+	return change(cr, ptr(pr)), change(cp, ptr(pp)), change(cs, ptr(ps)), nil
+}
+
+// Overview is the ecosystem summary for the range.
+func (e *Engine) Overview(ctx context.Context, f Filter) (Overview, error) {
+	var o Overview
+	var err error
+	if o.Requests, o.PageViews, o.Sessions, err = e.totals(ctx, f); err != nil {
+		return o, err
+	}
+	if o.Visitors, err = e.Visitors(ctx, f, f.From, f.To); err != nil {
+		return o, err
+	}
+	w := eventWhere(f, f.From, f.To)
+	err = e.DB.QueryRow(ctx, `SELECT
+		count(*) FILTER (WHERE `+httpCanonical+` AND e.visitor_id IS NULL),
+		count(*) FILTER (WHERE e.kind = 'http' AND e.excluded IS NOT NULL),
+		count(*) FILTER (WHERE `+httpCanonical+` AND e.status >= 500),
+		count(*) FILTER (WHERE `+httpCanonical+` AND e.status BETWEEN 400 AND 499),
+		count(*) FILTER (WHERE e.kind = 'auth'),
+		count(*) FILTER (WHERE e.kind = 'security')
+		FROM tide.events e WHERE `+w.sql(), w.args...).Scan(&o.Unassociated, &o.Excluded, &o.ServerErrors, &o.ClientErrors, &o.AuthDecisions, &o.SecurityEvts)
+	if err != nil {
+		return o, fmt.Errorf("database: counting the overview: %w", err)
+	}
+	if o.TopProjects, err = e.projectStats(ctx, f, 10); err != nil {
+		return o, err
+	}
+	if o.TopReferrers, err = e.externalReferrers(ctx, f, 10); err != nil {
+		return o, err
+	}
+	if f.Bucket == "" {
+		f.Bucket = "day"
+		if f.To.Sub(f.From) <= 48*time.Hour {
+			f.Bucket = "hour"
+		}
+	}
+	o.Trend, err = e.buckets(ctx, f)
+	return o, err
+}
+
+// buckets counts per hour, day or month, null before Tide's first observation.
+func (e *Engine) buckets(ctx context.Context, f Filter) ([]Bucket, error) {
+	first, err := e.firstObservation(ctx)
+	if err != nil {
+		return nil, err
+	}
+	w := eventWhere(f, f.From, f.To)
+	n := len(w.args)
+	args := append(w.args, f.Bucket, "1 "+f.Bucket)
+	// Grouping by bucket and visitor first lets Postgres hash instead of sorting every event.
+	q := fmt.Sprintf(`WITH b AS (
+		  SELECT generate_series(date_trunc($%[1]d, $1::timestamptz), $2::timestamptz - interval '1 microsecond', $%[2]d::interval) AS start),
+		bv AS (
+		  SELECT date_trunc($%[1]d, e.occurred_at) AS start, e.visitor_id,
+		    count(*) FILTER (WHERE %[3]s) AS req,
+		    count(*) FILTER (WHERE e.is_page_view) AS pv,
+		    bool_or(e.meaningful AND e.excluded IS NULL) AS vis,
+		    count(*) FILTER (WHERE %[3]s AND e.status BETWEEN 400 AND 499) AS e4,
+		    count(*) FILTER (WHERE %[3]s AND e.status >= 500) AS e5
+		  FROM tide.events e WHERE %[4]s GROUP BY 1, 2),
+		c AS (
+		  SELECT start, sum(req) AS req, sum(pv) AS pv, count(*) FILTER (WHERE visitor_id IS NOT NULL AND vis) AS vis,
+		    sum(e4) AS e4, sum(e5) AS e5
+		  FROM bv GROUP BY start)
+		SELECT b.start, COALESCE(c.req, 0)::bigint, COALESCE(c.pv, 0)::bigint, COALESCE(c.vis, 0),
+		  COALESCE(c.e4, 0)::bigint, COALESCE(c.e5, 0)::bigint
+		FROM b LEFT JOIN c ON c.start = b.start ORDER BY b.start`, n+1, n+2, httpCanonical, w.sql())
+	rows, err := e.DB.Query(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("database: counting buckets: %w", err)
+	}
+	type raw struct {
+		start                    time.Time
+		req, pv, vis, e4xx, e5xx int64
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (raw, error) {
+		var x raw
+		return x, r.Scan(&x.start, &x.req, &x.pv, &x.vis, &x.e4xx, &x.e5xx)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("database: counting buckets: %w", err)
+	}
+	sw := sessionWhere(f, f.From, f.To)
+	sn := len(sw.args)
+	srows, err := e.DB.Query(ctx, fmt.Sprintf(`SELECT date_trunc($%d, s.started_at), count(*) FROM tide.sessions s WHERE %s GROUP BY 1`, sn+1, sw.sql()), append(sw.args, f.Bucket)...)
+	if err != nil {
+		return nil, fmt.Errorf("database: counting sessions per bucket: %w", err)
+	}
+	sessions := map[time.Time]int64{}
+	for srows.Next() {
+		var t time.Time
+		var c int64
+		if err := srows.Scan(&t, &c); err != nil {
+			srows.Close()
+			return nil, err
+		}
+		sessions[t.UTC()] = c
+	}
+	srows.Close()
+	out := make([]Bucket, 0, len(list))
+	for i, x := range list {
+		b := Bucket{Start: x.start.UTC()}
+		end := f.To
+		if i+1 < len(list) {
+			end = list[i+1].start
+		}
+		if first != nil && end.After(*first) {
+			s := sessions[b.Start]
+			b.Requests, b.PageViews, b.Visitors, b.Errors4xx, b.Errors5xx, b.Sessions = &x.req, &x.pv, &x.vis, &x.e4xx, &x.e5xx, &s
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+// projectStats is per-project counts, most requests first.
+func (e *Engine) projectStats(ctx context.Context, f Filter, limit int) ([]ProjectStats, error) {
+	w := eventWhere(f, f.From, f.To)
+	w.add("e.project_id IS NOT NULL")
+	rows, err := e.DB.Query(ctx, `WITH pv AS (
+		  SELECT e.project_id, e.visitor_id,
+		    count(*) FILTER (WHERE `+httpCanonical+`) AS req, count(*) FILTER (WHERE e.is_page_view) AS pv,
+		    bool_or(e.meaningful AND e.excluded IS NULL) AS vis,
+		    count(*) FILTER (WHERE `+httpCanonical+` AND e.status >= 500) AS e5
+		  FROM tide.events e WHERE `+w.sql()+` GROUP BY 1, 2)
+		SELECT x.project_id, COALESCE(p.name, x.project_id), sum(x.req)::bigint, sum(x.pv)::bigint,
+		  count(*) FILTER (WHERE x.visitor_id IS NOT NULL AND x.vis), sum(x.e5)::bigint
+		FROM pv x LEFT JOIN tide.projects p ON p.id = x.project_id
+		GROUP BY x.project_id, p.name ORDER BY 3 DESC, 1 LIMIT `+fmt.Sprint(limit), w.args...)
+	if err != nil {
+		return nil, fmt.Errorf("database: counting projects: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ProjectStats, error) {
+		var p ProjectStats
+		return p, r.Scan(&p.ID, &p.Name, &p.Requests, &p.PageViews, &p.Visitors, &p.Errors5xx)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("database: counting projects: %w", err)
+	}
+	for i := range list {
+		if err := e.DB.QueryRow(ctx, `SELECT count(*) FROM tide.sessions s WHERE s.started_at >= $1 AND s.started_at < $2 AND $3 = ANY(s.projects)`,
+			f.From, f.To, list[i].ID).Scan(&list[i].Sessions); err != nil {
+			return nil, fmt.Errorf("database: counting a project's sessions: %w", err)
+		}
+	}
+	return list, nil
+}
+
+// knownHosts is the hosts that belong to a project: referrers from them are internal.
+const knownHosts = `(SELECT host FROM tide.project_hosts WHERE NOT conflict)`
+
+func (e *Engine) externalReferrers(ctx context.Context, f Filter, limit int) ([]NamedCount, error) {
+	w := eventWhere(f, f.From, f.To)
+	w.add("e.is_page_view AND e.referrer_host IS NOT NULL AND e.referrer_host IS DISTINCT FROM e.host AND e.referrer_host NOT IN " + knownHosts)
+	return e.named(ctx, `SELECT e.referrer_host, count(*) FROM tide.events e WHERE `+w.sql()+` GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT `+fmt.Sprint(limit), w.args...)
+}
+
+func (e *Engine) named(ctx context.Context, q string, args ...any) ([]NamedCount, error) {
+	rows, err := e.DB.Query(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("database: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (NamedCount, error) {
+		var n NamedCount
+		var name *string
+		err := r.Scan(&name, &n.Count)
+		n.Name = "unknown"
+		if name != nil && *name != "" {
+			n.Name = *name
+		}
+		return n, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("database: %w", err)
+	}
+	if list == nil {
+		list = []NamedCount{}
+	}
+	return list, nil
+}
+
+// Traffic is the range's requests in buckets, with their breakdowns.
+func (e *Engine) Traffic(ctx context.Context, f Filter) (Traffic, error) {
+	var t Traffic
+	var err error
+	if f.Bucket == "" {
+		f.Bucket = "day"
+		if f.To.Sub(f.From) <= 48*time.Hour {
+			f.Bucket = "hour"
+		}
+	}
+	if t.Buckets, err = e.buckets(ctx, f); err != nil {
+		return t, err
+	}
+	w := eventWhere(f, f.From, f.To)
+	w.add(httpCanonical)
+	base := ` FROM tide.events e WHERE ` + w.sql()
+	if t.Methods, err = e.named(ctx, `SELECT e.method, count(*)`+base+` GROUP BY 1 ORDER BY 2 DESC, 1`, w.args...); err != nil {
+		return t, err
+	}
+	if t.Statuses, err = e.named(ctx, `SELECT CASE WHEN e.status IS NULL THEN 'unknown' ELSE (e.status / 100)::text || 'xx' END, count(*)`+base+` GROUP BY 1 ORDER BY 1`, w.args...); err != nil {
+		return t, err
+	}
+	err = e.DB.QueryRow(ctx, `SELECT
+		count(*) FILTER (WHERE e.has_origin AND NOT e.has_edge), count(*) FILTER (WHERE e.has_edge AND NOT e.has_origin),
+		count(*) FILTER (WHERE e.has_edge AND e.has_origin), count(*) FILTER (WHERE e.merge_state = 'ambiguous'),
+		count(*) FILTER (WHERE e.legacy),
+		count(e.duration_ms) FILTER (WHERE e.has_origin),
+		percentile_cont(0.5) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE e.has_origin),
+		percentile_cont(0.95) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE e.has_origin),
+		percentile_cont(0.99) WITHIN GROUP (ORDER BY e.duration_ms) FILTER (WHERE e.has_origin),
+		sum(e.origin_bytes), count(e.origin_bytes), sum(e.edge_bytes), count(e.edge_bytes)`+base, w.args...).Scan(
+		&t.BySource.OriginOnly, &t.BySource.EdgeOnly, &t.BySource.Merged, &t.BySource.Ambiguous, &t.BySource.Legacy,
+		&t.Latency.Samples, &t.Latency.P50, &t.Latency.P95, &t.Latency.P99,
+		&t.Bytes.Origin, &t.Bytes.OriginSamples, &t.Bytes.Edge, &t.Bytes.EdgeSamples)
+	if err != nil {
+		return t, fmt.Errorf("database: measuring traffic: %w", err)
+	}
+	mw := eventWhere(f, f.From, f.To)
+	mw.add("e.meaningful AND e.excluded IS NULL")
+	mbase := ` FROM tide.events e WHERE ` + mw.sql() + ` GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 10`
+	for _, q := range []struct {
+		col string
+		dst *[]NamedCount
+	}{{"e.ua_class", &t.Audience.Classes}, {"e.ua_browser", &t.Audience.Browsers}, {"e.ua_os", &t.Audience.Systems}, {"e.country", &t.Audience.Countries}} {
+		if *q.dst, err = e.named(ctx, `SELECT `+q.col+`, count(*)`+mbase, mw.args...); err != nil {
+			return t, err
+		}
+	}
+	rows, err := e.DB.Query(ctx, `SELECT e.project_id, e.host, COALESCE(e.route, e.path, ''), count(*), count(*) FILTER (WHERE e.is_page_view)`+base+`
+		AND NOT e.static AND NOT e.background GROUP BY 1, 2, 3 ORDER BY 4 DESC, 3 LIMIT 20`, w.args...)
+	if err != nil {
+		return t, fmt.Errorf("database: counting routes: %w", err)
+	}
+	t.Routes, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (RouteStats, error) {
+		var x RouteStats
+		return x, r.Scan(&x.Project, &x.Host, &x.Path, &x.Requests, &x.PageViews)
+	})
+	if t.Routes == nil {
+		t.Routes = []RouteStats{}
+	}
+	return t, err
+}
+
+// Projects lists every project with its counts in the range.
+func (e *Engine) Projects(ctx context.Context, f Filter) ([]ProjectSummary, error) {
+	rows, err := e.DB.Query(ctx, `SELECT p.id, p.name, p.origin, p.created_at,
+		COALESCE((SELECT array_agg(alias ORDER BY alias) FROM tide.project_aliases a WHERE a.project_id = p.id), '{}'),
+		COALESCE((SELECT array_agg(host ORDER BY host) FROM tide.project_hosts h WHERE h.project_id = p.id AND NOT h.conflict), '{}'),
+		COALESCE((SELECT array_agg(service ORDER BY service) FROM tide.project_services s WHERE s.project_id = p.id), '{}')
+		FROM tide.projects p ORDER BY p.id`)
+	if err != nil {
+		return nil, fmt.Errorf("database: listing projects: %w", err)
+	}
+	projects, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Project, error) {
+		var p Project
+		err := r.Scan(&p.ID, &p.Name, &p.Origin, &p.Created, &p.Aliases, &p.Hosts, &p.Services)
+		p.Created = p.Created.UTC()
+		return p, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("database: listing projects: %w", err)
+	}
+	stats, err := e.projectStats(ctx, f, 1000)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]ProjectStats{}
+	for _, s := range stats {
+		byID[s.ID] = s
+	}
+	out := make([]ProjectSummary, 0, len(projects))
+	for _, p := range projects {
+		s, ok := byID[p.ID]
+		if !ok {
+			s = ProjectStats{ID: p.ID, Name: p.Name}
+		}
+		out = append(out, ProjectSummary{Project: p, Stats: s})
+	}
+	return out, nil
+}
+
+// ResolveProject maps a project ID or an alias to the stable ID.
+func (e *Engine) ResolveProject(ctx context.Context, s string) (string, error) {
+	var id string
+	err := e.DB.QueryRow(ctx, `SELECT id FROM tide.projects WHERE id = $1
+		UNION ALL SELECT project_id FROM tide.project_aliases WHERE alias = $1 LIMIT 1`, s).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return id, err
+}
+
+// ProjectDetail is one project with traffic and its custom events.
+func (e *Engine) Project(ctx context.Context, f Filter) (ProjectDetail, error) {
+	all, err := e.Projects(ctx, f)
+	if err != nil {
+		return ProjectDetail{}, err
+	}
+	for _, sum := range all {
+		if sum.Project.ID != f.Project {
+			continue
+		}
+		p := ProjectDetail{Project: sum.Project, Stats: sum.Stats}
+		if p.Metrics, err = e.Traffic(ctx, f); err != nil {
+			return p, err
+		}
+		w := eventWhere(f, f.From, f.To)
+		w.add("e.kind = 'custom'")
+		p.Events, err = e.named(ctx, `SELECT e.event_name || '.' || e.action, count(*) FROM tide.events e WHERE `+w.sql()+` GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 50`, w.args...)
+		return p, err
+	}
+	return ProjectDetail{}, ErrNotFound
+}
+
+// VisitorList is visitors active in the range, most recent first.
+func (e *Engine) VisitorList(ctx context.Context, f Filter) (List[Visitor], error) {
+	c, err := decodeCursor(f.Cursor, "visitors")
+	if err != nil {
+		return List[Visitor]{}, err
+	}
+	w := eventWhere(f, f.From, f.To)
+	w.add("e.visitor_id IS NOT NULL")
+	having := "TRUE"
+	if c != nil {
+		w.args = append(w.args, c.T, c.ID)
+		having = fmt.Sprintf("(max(e.occurred_at), v.id) < ($%d, $%d)", len(w.args)-1, len(w.args))
+	}
+	rows, err := e.DB.Query(ctx, `SELECT v.id, v.epoch, v.first_seen, v.last_seen, count(*), count(*) FILTER (WHERE e.is_page_view),
+		count(DISTINCT e.session_id), COALESCE(array_agg(DISTINCT e.project_id) FILTER (WHERE e.project_id IS NOT NULL), '{}'),
+		v.ua_class, v.ua_browser, v.ua_os, v.country, max(e.occurred_at)
+		FROM tide.events e JOIN tide.visitors v ON v.id = e.visitor_id WHERE `+w.sql()+`
+		GROUP BY v.id HAVING `+having+` ORDER BY max(e.occurred_at) DESC, v.id DESC LIMIT `+fmt.Sprint(f.Limit+1), w.args...)
+	if err != nil {
+		return List[Visitor]{}, fmt.Errorf("database: listing visitors: %w", err)
+	}
+	type row struct {
+		Visitor
+		last time.Time
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		err := r.Scan(&x.ID, &x.Window, &x.FirstSeen, &x.LastSeen, &x.Events, &x.PageViews, &x.Sessions, &x.Projects,
+			&x.Client.Class, &x.Client.Browser, &x.Client.OS, &x.Client.Country, &x.last)
+		x.Label = domain.VisitorLabel(x.ID)
+		_, x.WindowEnd = domain.EpochBounds(x.Window)
+		x.FirstSeen, x.LastSeen = x.FirstSeen.UTC(), x.LastSeen.UTC()
+		return x, err
+	})
+	if err != nil {
+		return List[Visitor]{}, fmt.Errorf("database: listing visitors: %w", err)
+	}
+	out := List[Visitor]{Items: []Visitor{}}
+	for i, x := range list {
+		if i == f.Limit {
+			last := list[i-1]
+			out.NextCursor = encodeCursor(last.last, last.ID, "visitors")
+			break
+		}
+		out.Items = append(out.Items, x.Visitor)
+	}
+	return out, nil
+}

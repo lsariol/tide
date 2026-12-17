@@ -1,0 +1,31 @@
+{
+  "body": {
+    "records": [
+      {
+        "id": 44,
+        "ts": "2026-12-01T09:30:01.123456Z",
+        "project": "web",
+        "service": "site",
+        "container": "web-site",
+        "image": "example/site:1.4.0",
+        "version": "v1.4.0",
+        "stream": "stderr",
+        "level": "error",
+        "message": "saving failed token=[redacted]",
+        "attrs": null,
+        "truncated": false,
+        "redacted": true,
+        "attrs_dropped": true
+      }
+    ],
+    "next_cursor": "ZjE6M2YwYzlhNTItN2QxZS00YjhhLTljMmYtNWU2ZDdhOGI5YzBkOjQ1",
+    "has_more": false,
+    "coverage": {
+      "state": "complete_within_retention",
+      "epoch": "3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d",
+      "retention_gap_possible": false,
+      "oldest_available_ts": "2026-11-16T00:00:01Z"
+    }
+  },
+  "status": 200
+}

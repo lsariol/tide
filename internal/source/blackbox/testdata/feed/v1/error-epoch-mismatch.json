@@ -1,0 +1,8 @@
+{
+  "body": {
+    "error": "this cursor is from another feed epoch: Blackbox's database was restored or its order reset, so old positions mean nothing now. Start again without a cursor, keep positions only with the new epoch, and expect records you've already processed to come again",
+    "code": "epoch_mismatch",
+    "epoch": "3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d"
+  },
+  "status": 409
+}

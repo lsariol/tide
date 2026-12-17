@@ -1,0 +1,7 @@
+{
+  "body": {
+    "error": "cursor isn't one this feed gave out: pass next_cursor exactly as it came, or leave cursor out to start from the oldest record",
+    "code": "invalid_cursor"
+  },
+  "status": 400
+}

@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "unavailable",
+      "message": "the database couldn't answer; try again shortly"
+    }
+  },
+  "status": 503
+}

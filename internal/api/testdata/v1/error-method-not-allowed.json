@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "method_not_allowed",
+      "message": "the API is read-only: use GET"
+    }
+  },
+  "status": 405
+}

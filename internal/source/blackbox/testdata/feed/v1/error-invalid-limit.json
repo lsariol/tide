@@ -1,0 +1,7 @@
+{
+  "body": {
+    "error": "limit must be a number from 1 to 1000",
+    "code": "invalid_request"
+  },
+  "status": 400
+}

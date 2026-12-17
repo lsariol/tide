@@ -1,0 +1,94 @@
+{
+  "body": {
+    "coverage": {
+      "gaps": [],
+      "notes": [],
+      "sources": [
+        {
+          "capability": "full_within_scope",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T14:00:00Z",
+          "note": "origin requests and events the services log, within Blackbox's retention",
+          "partition": "feed",
+          "source": "blackbox",
+          "state": "ok"
+        },
+        {
+          "capability": "observed",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:40:00Z",
+          "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
+          "partition": "account",
+          "source": "cloudflare_access",
+          "state": "ok"
+        },
+        {
+          "capability": "sampled",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:12:00Z",
+          "note": "sampled security actions: each stands for sample_interval events",
+          "partition": "zone-test",
+          "source": "cloudflare_security",
+          "state": "ok"
+        },
+        {
+          "capability": "disabled",
+          "last_success_at": null,
+          "newest_event_at": null,
+          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
+          "partition": "http_requests",
+          "source": "cloudflare_logpush",
+          "state": "disabled"
+        }
+      ],
+      "state": "complete_within_observed_scope"
+    },
+    "data": {
+      "categories_sampled_at": null,
+      "category_bytes": {
+        "access_audit": 24576,
+        "events": 196608,
+        "gaps": 32768,
+        "observation_ips": 57344,
+        "observations": 229376,
+        "other": 393216,
+        "sessions": 73728,
+        "storage_samples": 32768,
+        "visitor_ips": 57344,
+        "visitors": 65536
+      },
+      "daily_samples": [],
+      "database_bytes": 9500000,
+      "estimated_rows": {
+        "access_audit": 0,
+        "events": 22,
+        "gaps": 0,
+        "observation_ips": 22,
+        "observations": 23,
+        "other": 20,
+        "sessions": 4,
+        "storage_samples": 1,
+        "visitor_ips": 3,
+        "visitors": 3
+      },
+      "growth_bytes_per_30_days": null,
+      "growth_bytes_per_day": null,
+      "last_warned_at": null,
+      "notes": [
+        "sizes include indexes; nothing is deleted automatically when a threshold is passed",
+        "growth and projections need samples from at least two days"
+      ],
+      "oldest_event": "2026-03-02T12:00:00Z",
+      "oldest_observation": "2026-03-02T12:00:00Z",
+      "projected_days_to_urgent": null,
+      "projected_days_to_warn": null,
+      "urgent_gb": 5,
+      "warn_gb": 4,
+      "warning_level": "none"
+    },
+    "generated_at": "2026-03-02T15:00:00Z",
+    "range": null,
+    "schema_version": 1
+  },
+  "status": 200
+}

@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "unavailable",
+      "message": "Tide is starting: its database isn't ready yet"
+    }
+  },
+  "status": 503
+}

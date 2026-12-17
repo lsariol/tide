@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "invalid_cursor",
+      "message": "cursor isn't one this API gave out for this list; start again without it"
+    }
+  },
+  "status": 400
+}

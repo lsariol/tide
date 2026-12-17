@@ -1,0 +1,31 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "firewallEventsAdaptive": [
+            {
+              "action": "managed_challenge",
+              "clientIP": "203.0.113.7",
+              "clientRequestHTTPHost": "www.example.com",
+              "clientRequestHTTPMethodName": "GET",
+              "clientRequestPath": "/wp-login.php",
+              "clientRequestQuery": "?user=admin",
+              "datetime": "2026-03-02T12:12:00Z",
+              "rayName": "7f6e5d4c3b2a1908",
+              "ruleId": "rule-0001",
+              "source": "firewallCustom",
+              "sampleInterval": 10,
+              "edgeResponseStatus": 403,
+              "originResponseStatus": 0,
+              "clientCountryName": "NL",
+              "userAgent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0",
+              "matchIndex": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

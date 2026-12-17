@@ -1,0 +1,21 @@
+{
+  "body": {
+    "gaps": [],
+    "notes": [
+      "the range starts before Tide's first observation, 2026-03-02T12:00:00Z: earlier time is unknown, not zero"
+    ],
+    "sources": [
+      {
+        "capability": "disabled",
+        "last_success_at": null,
+        "newest_event_at": null,
+        "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
+        "partition": "http_requests",
+        "source": "cloudflare_logpush",
+        "state": "disabled"
+      }
+    ],
+    "state": "disabled"
+  },
+  "status": 200
+}

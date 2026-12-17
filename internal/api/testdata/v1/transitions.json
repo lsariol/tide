@@ -1,0 +1,95 @@
+{
+  "body": {
+    "coverage": {
+      "gaps": [],
+      "notes": [
+        "the range starts before Tide's first observation, 2026-03-02T12:00:00Z: earlier time is unknown, not zero"
+      ],
+      "sources": [
+        {
+          "capability": "full_within_scope",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T14:00:00Z",
+          "note": "origin requests and events the services log, within Blackbox's retention",
+          "partition": "feed",
+          "source": "blackbox",
+          "state": "ok"
+        },
+        {
+          "capability": "observed",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:40:00Z",
+          "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
+          "partition": "account",
+          "source": "cloudflare_access",
+          "state": "ok"
+        },
+        {
+          "capability": "sampled",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:12:00Z",
+          "note": "sampled security actions: each stands for sample_interval events",
+          "partition": "zone-test",
+          "source": "cloudflare_security",
+          "state": "ok"
+        },
+        {
+          "capability": "disabled",
+          "last_success_at": null,
+          "newest_event_at": null,
+          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
+          "partition": "http_requests",
+          "source": "cloudflare_logpush",
+          "state": "disabled"
+        }
+      ],
+      "state": "partial"
+    },
+    "data": {
+      "flows": [
+        {
+          "from_host": "www.example.com",
+          "from_project": "example-site",
+          "inferred_chronology": 1,
+          "observed_referrer": 0,
+          "to_host": "status.example.com",
+          "to_project": "status-site",
+          "total": 1
+        },
+        {
+          "from_host": "personal.example.com",
+          "from_project": "personal-site",
+          "inferred_chronology": 0,
+          "observed_referrer": 1,
+          "to_host": "www.example.com",
+          "to_project": "example-site",
+          "total": 1
+        }
+      ],
+      "visitor_overlap": [
+        {
+          "project_a": "example-site",
+          "project_b": "personal-site",
+          "visitors": 1
+        },
+        {
+          "project_a": "example-site",
+          "project_b": "status-site",
+          "visitors": 1
+        },
+        {
+          "project_a": "personal-site",
+          "project_b": "status-site",
+          "visitors": 1
+        }
+      ]
+    },
+    "generated_at": "2026-03-02T15:00:00Z",
+    "range": {
+      "from": "2026-03-02T00:00:00Z",
+      "to": "2026-03-03T00:00:00Z"
+    },
+    "schema_version": 1
+  },
+  "status": 200
+}

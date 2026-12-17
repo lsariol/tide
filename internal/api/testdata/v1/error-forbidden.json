@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "forbidden",
+      "message": "this consumer lacks visitor:detail"
+    }
+  },
+  "status": 403
+}

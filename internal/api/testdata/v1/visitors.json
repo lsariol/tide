@@ -1,0 +1,123 @@
+{
+  "body": {
+    "coverage": {
+      "gaps": [],
+      "notes": [
+        "the range starts before Tide's first observation, 2026-03-02T12:00:00Z: earlier time is unknown, not zero"
+      ],
+      "sources": [
+        {
+          "capability": "full_within_scope",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T14:00:00Z",
+          "note": "origin requests and events the services log, within Blackbox's retention",
+          "partition": "feed",
+          "source": "blackbox",
+          "state": "ok"
+        },
+        {
+          "capability": "observed",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:40:00Z",
+          "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
+          "partition": "account",
+          "source": "cloudflare_access",
+          "state": "ok"
+        },
+        {
+          "capability": "sampled",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T12:12:00Z",
+          "note": "sampled security actions: each stands for sample_interval events",
+          "partition": "zone-test",
+          "source": "cloudflare_security",
+          "state": "ok"
+        },
+        {
+          "capability": "disabled",
+          "last_success_at": null,
+          "newest_event_at": null,
+          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
+          "partition": "http_requests",
+          "source": "cloudflare_logpush",
+          "state": "disabled"
+        }
+      ],
+      "state": "partial"
+    },
+    "data": {
+      "items": [
+        {
+          "client": {
+            "browser": "firefox",
+            "class": "browser",
+            "country": "NL",
+            "os": "linux"
+          },
+          "events": 13,
+          "first_seen": "2026-03-02T12:00:00Z",
+          "id": "307e7f1b1c824354f6883bd4bb2feded",
+          "label": "Visitor #307E…",
+          "last_seen": "2026-03-02T14:00:00Z",
+          "page_views": 7,
+          "projects": [
+            "example-site",
+            "personal-site",
+            "status-site"
+          ],
+          "sessions": 2,
+          "window": 227,
+          "window_end": "2026-03-08T00:00:00Z"
+        },
+        {
+          "client": {
+            "browser": "chrome",
+            "class": "browser",
+            "country": null,
+            "os": "android"
+          },
+          "events": 2,
+          "first_seen": "2026-03-02T13:00:00Z",
+          "id": "3bb397ead49706fabf1cf040e575cb32",
+          "label": "Visitor #3BB3…",
+          "last_seen": "2026-03-02T13:02:00Z",
+          "page_views": 2,
+          "projects": [
+            "example-site"
+          ],
+          "sessions": 1,
+          "window": 227,
+          "window_end": "2026-03-08T00:00:00Z"
+        },
+        {
+          "client": {
+            "browser": "chrome",
+            "class": "browser",
+            "country": "DE",
+            "os": "windows"
+          },
+          "events": 4,
+          "first_seen": "2026-03-02T12:40:00Z",
+          "id": "f1d28f32b4b1af172a94d5910a0f0219",
+          "label": "Visitor #F1D2…",
+          "last_seen": "2026-03-02T12:42:00Z",
+          "page_views": 2,
+          "projects": [
+            "example-site"
+          ],
+          "sessions": 1,
+          "window": 227,
+          "window_end": "2026-03-08T00:00:00Z"
+        }
+      ],
+      "next_cursor": null
+    },
+    "generated_at": "2026-03-02T15:00:00Z",
+    "range": {
+      "from": "2026-03-02T00:00:00Z",
+      "to": "2026-03-03T00:00:00Z"
+    },
+    "schema_version": 1
+  },
+  "status": 200
+}

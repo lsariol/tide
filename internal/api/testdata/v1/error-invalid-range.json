@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "invalid_range",
+      "message": "from must be before to: the range is [from, to)"
+    }
+  },
+  "status": 400
+}

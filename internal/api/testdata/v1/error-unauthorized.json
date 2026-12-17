@@ -1,0 +1,9 @@
+{
+  "body": {
+    "error": {
+      "code": "unauthorized",
+      "message": "send Authorization: Bearer \u003ctoken\u003e with this consumer's token"
+    }
+  },
+  "status": 401
+}

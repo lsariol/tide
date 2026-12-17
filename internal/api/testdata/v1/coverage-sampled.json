@@ -1,0 +1,19 @@
+{
+  "body": {
+    "gaps": [],
+    "notes": [],
+    "sources": [
+      {
+        "capability": "sampled",
+        "last_success_at": "2026-03-02T14:59:30Z",
+        "newest_event_at": "2026-03-02T12:12:00Z",
+        "note": "sampled security actions: each stands for sample_interval events",
+        "partition": "zone-test",
+        "source": "cloudflare_security",
+        "state": "ok"
+      }
+    ],
+    "state": "sampled"
+  },
+  "status": 200
+}
