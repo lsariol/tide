@@ -1,11 +1,12 @@
 // Package analytics computes Tide's fixed statistics on demand with bounded read-only SQL.
-// Its types are the API's response schema, version 1.
+// Its types are the API's response schema, version 2.
 package analytics
 
 import "time"
 
-// SchemaVersion is the response schema's version; it changes only with a new /vN/ path.
-const SchemaVersion = 1
+// SchemaVersion is the response schema's version. Version 2 added traffic classes, agents and
+// edge estimates and removed the edge/origin merge fields; consumers check it and refuse others.
+const SchemaVersion = 2
 
 // Envelope wraps every analytical answer.
 type Envelope struct {
@@ -36,9 +37,10 @@ type Coverage struct {
 type SourceCoverage struct {
 	Source        string     `json:"source"`
 	Partition     string     `json:"partition"`
-	Capability    string     `json:"capability" enum:"full_within_scope|observed|sampled|disabled"`
-	State         string     `json:"state" enum:"ok|degraded|stale|unknown|disabled"`
+	Capability    string     `json:"capability" enum:"full_within_scope|observed|sampled|estimated|disabled"`
+	State         string     `json:"state" enum:"ok|behind|degraded|stale|unknown|disabled"`
 	LastSuccessAt *time.Time `json:"last_success_at"`
+	CaughtUpAt    *time.Time `json:"caught_up_at"`
 	NewestEventAt *time.Time `json:"newest_event_at"`
 	Note          string     `json:"note,omitempty"`
 }
@@ -75,27 +77,82 @@ type WindowVisitor struct {
 	Visitors int64     `json:"visitors"`
 }
 
-// Overview is the ecosystem summary.
+// Overview is the ecosystem summary. Requests count every client; engagement counts only
+// browser-like traffic, and automated traffic is summarized on its own.
 type Overview struct {
-	Requests      Change         `json:"requests"`
-	PageViews     Change         `json:"page_views"`
-	Visitors      VisitorCount   `json:"visitors"`
-	Sessions      Change         `json:"sessions_started"`
-	Unassociated  int64          `json:"requests_without_visitor"`
-	Excluded      int64          `json:"requests_excluded"`
-	ServerErrors  int64          `json:"responses_5xx"`
-	ClientErrors  int64          `json:"responses_4xx"`
-	AuthDecisions int64          `json:"auth_decisions"`
-	SecurityEvts  int64          `json:"security_events_sampled"`
-	TopProjects   []ProjectStats `json:"top_projects"`
-	TopReferrers  []NamedCount   `json:"top_referrers"`
-	Trend         []Bucket       `json:"trend"`
+	Requests       Change         `json:"requests"`
+	TrafficClasses ClassCounts    `json:"traffic_classes"`
+	Engagement     Engagement     `json:"engagement"`
+	Automated      AutomatedBrief `json:"automated"`
+	AIReferrals    []AIReferral   `json:"ai_referrals"`
+	Edge           *EdgeBrief     `json:"edge"`
+	Unassociated   int64          `json:"requests_without_visitor"`
+	Excluded       int64          `json:"requests_excluded"`
+	ServerErrors   int64          `json:"responses_5xx"`
+	ClientErrors   int64          `json:"responses_4xx"`
+	AuthDecisions  int64          `json:"auth_decisions"`
+	SecurityEvts   int64          `json:"security_events_sampled"`
+	TopProjects    []ProjectStats `json:"top_projects"`
+	TopReferrers   []NamedCount   `json:"top_referrers"`
+	Trend          []Bucket       `json:"trend"`
 }
 
-// Bucket is one time bucket. Values are null before Tide had any observation.
+// ClassCounts splits requests by what their client declared: browser-like, automated (a bot,
+// crawler, AI agent, tool or headless browser), other software, or no User-Agent at all.
+type ClassCounts struct {
+	Browser   int64 `json:"browser"`
+	Automated int64 `json:"automated"`
+	Other     int64 `json:"other"`
+	Unknown   int64 `json:"unknown"`
+}
+
+// Engagement is browser-like traffic: requests whose client doesn't declare automation. That
+// isn't proof of a person, only the absence of a declared bot.
+type Engagement struct {
+	PageViews       Change       `json:"page_views"`
+	Visitors        VisitorCount `json:"visitors"`
+	Sessions        Change       `json:"sessions_started"`
+	PagesPerSession *float64     `json:"page_views_per_session"`
+	BounceRate      *float64     `json:"single_page_session_ratio"`
+	MedianDurationS *float64     `json:"median_session_duration_s"`
+}
+
+// AutomatedBrief summarizes declared automated traffic; verification counts cover named agents only.
+type AutomatedBrief struct {
+	Requests     Change       `json:"requests"`
+	Share        *float64     `json:"share_of_requests"`
+	AIRequests   int64        `json:"ai_requests"`
+	Agents       int64        `json:"agents"`
+	Verified     int64        `json:"verified_requests"`
+	Failed       int64        `json:"failed_verification_requests"`
+	Unidentified int64        `json:"unidentified_requests"`
+	TopAgents    []AgentCount `json:"top_agents"`
+	Categories   []NamedCount `json:"categories"`
+}
+
+// AgentCount is a named agent and its requests.
+type AgentCount struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Operator *string `json:"operator"`
+	Category string  `json:"category"`
+	Requests int64   `json:"requests"`
+}
+
+// AIReferral is sessions that arrived from an AI product's link.
+type AIReferral struct {
+	Service  string `json:"service"`
+	Name     string `json:"name"`
+	Operator string `json:"operator"`
+	Sessions int64  `json:"sessions"`
+}
+
+// Bucket is one time bucket. Values are null before Tide had any observation. Page views,
+// visitors and sessions are browser-like; requests count every client.
 type Bucket struct {
 	Start     time.Time `json:"start"`
 	Requests  *int64    `json:"requests"`
+	Automated *int64    `json:"automated_requests"`
 	PageViews *int64    `json:"page_views"`
 	Visitors  *int64    `json:"visitors"`
 	Sessions  *int64    `json:"sessions_started"`
@@ -109,25 +166,27 @@ type NamedCount struct {
 	Count int64  `json:"count"`
 }
 
-// Traffic is requests over time and their breakdowns.
+// Traffic is requests over time and their breakdowns, as the origin observed them, and
+// Cloudflare's separate estimate of what reached its edge.
 type Traffic struct {
 	Buckets  []Bucket     `json:"buckets"`
 	Methods  []NamedCount `json:"methods"`
 	Statuses []NamedCount `json:"status_classes"`
-	BySource SourceSplit  `json:"by_source"`
+	Classes  ClassCounts  `json:"traffic_classes"`
+	Basis    BasisCounts  `json:"classification_basis"`
 	Latency  Latency      `json:"origin_latency_ms"`
 	Bytes    Bytes        `json:"response_bytes"`
 	Audience Audience     `json:"audience"`
 	Routes   []RouteStats `json:"top_routes"`
+	Edge     *Edge        `json:"edge"`
 }
 
-// SourceSplit counts canonical requests by which sides observed them; overlaps are never summed.
-type SourceSplit struct {
-	OriginOnly int64 `json:"origin_only"`
-	EdgeOnly   int64 `json:"edge_only"`
-	Merged     int64 `json:"edge_and_origin"`
-	Ambiguous  int64 `json:"ambiguous_unmerged"`
-	Legacy     int64 `json:"legacy_lines"`
+// BasisCounts says how requests were classified: from their User-Agent, by the coarser rules
+// before the User-Agent was read (and it's no longer available), or not at all for lack of one.
+type BasisCounts struct {
+	UserAgent  int64 `json:"user_agent"`
+	Historical int64 `json:"historical"`
+	None       int64 `json:"none"`
 }
 
 // Latency is origin time percentiles, null without samples.
@@ -138,17 +197,14 @@ type Latency struct {
 	P99     *float64 `json:"p99"`
 }
 
-// Bytes are body bytes as each side measured them; they're different measurements, not to be added.
+// Bytes are response body bytes the origin reported.
 type Bytes struct {
 	Origin        *int64 `json:"origin_observed"`
 	OriginSamples int64  `json:"origin_samples"`
-	Edge          *int64 `json:"edge_observed"`
-	EdgeSamples   int64  `json:"edge_samples"`
 }
 
-// Audience is coarse client categories; nothing finer is kept.
+// Audience is browser-like traffic's coarse client categories; nothing finer is kept.
 type Audience struct {
-	Classes   []NamedCount `json:"client_classes"`
 	Browsers  []NamedCount `json:"browsers"`
 	Systems   []NamedCount `json:"operating_systems"`
 	Countries []NamedCount `json:"countries"`
@@ -174,11 +230,12 @@ type Project struct {
 	Created  time.Time `json:"created_at"`
 }
 
-// ProjectStats is a project's counts in the range.
+// ProjectStats is a project's counts in the range; page views, visitors and sessions are browser-like.
 type ProjectStats struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Requests  int64  `json:"requests"`
+	Automated int64  `json:"automated_requests"`
 	PageViews int64  `json:"page_views"`
 	Visitors  int64  `json:"visitors"`
 	Sessions  int64  `json:"sessions_started"`
@@ -211,12 +268,14 @@ type Visitor struct {
 	PageViews int64     `json:"page_views"`
 	Sessions  int64     `json:"sessions"`
 	Projects  []string  `json:"projects"`
+	Classes   []string  `json:"traffic_classes"`
+	Agents    []string  `json:"agents"`
 	Client    Client    `json:"client"`
 }
 
-// Client is a visitor's coarse client, when observed.
+// Client is a visitor's last coarse client, when observed.
 type Client struct {
-	Class   *string `json:"class"`
+	Class   *string `json:"traffic_class"`
 	Browser *string `json:"browser"`
 	OS      *string `json:"os"`
 	Country *string `json:"country"`
@@ -251,7 +310,10 @@ type SessionSummary struct {
 	Entry        Page      `json:"entry"`
 	Exit         Page      `json:"exit"`
 	Referrer     *string   `json:"referrer"`
+	AIService    *string   `json:"referrer_ai_service"`
 	Projects     []string  `json:"projects"`
+	Class        string    `json:"traffic_class" enum:"browser|automated|other|unknown"`
+	Agent        *string   `json:"agent"`
 }
 
 // Page is a host and path in a project.
@@ -277,44 +339,55 @@ type Step struct {
 
 // Event is a safe normalized event; addresses never appear.
 type Event struct {
-	ID            string    `json:"id"`
-	Time          time.Time `json:"time"`
-	Kind          string    `json:"kind"`
-	Event         *string   `json:"event"`
-	Action        *string   `json:"action"`
-	Project       *string   `json:"project"`
-	Service       *string   `json:"service"`
-	Host          *string   `json:"host"`
-	Method        *string   `json:"method"`
-	Path          *string   `json:"path"`
-	Route         *string   `json:"route"`
-	Status        *int      `json:"status"`
-	OriginStatus  *int      `json:"origin_status"`
-	EdgeStatus    *int      `json:"edge_status"`
-	DurationMS    *int64    `json:"origin_duration_ms"`
-	ContentType   *string   `json:"content_type"`
-	PageView      bool      `json:"page_view"`
-	PageViewBasis *string   `json:"page_view_basis"`
-	Meaningful    bool      `json:"meaningful"`
-	Background    bool      `json:"background"`
-	Static        bool      `json:"static"`
-	Excluded      *string   `json:"excluded"`
-	Referrer      *string   `json:"referrer"`
-	Evidence      *string   `json:"referrer_evidence"`
-	Sampled       bool      `json:"sampled"`
-	SampleRate    *int      `json:"sample_interval"`
-	SecAction     *string   `json:"security_action"`
-	AuthAllowed   *bool     `json:"auth_allowed"`
-	Merge         string    `json:"merge_state"`
-	Trust         string    `json:"ip_trust"`
-	TrustConflict bool      `json:"ip_conflict"`
-	VisitorID     *string   `json:"visitor_id"`
-	VisitorLabel  *string   `json:"visitor_label"`
-	SessionID     *string   `json:"session_id"`
-	RelatedID     *string   `json:"related_event_id"`
-	Attrs         any       `json:"attributes"`
-	Sources       []string  `json:"sources"`
-	Refs          []Ref     `json:"refs"`
+	ID            string      `json:"id"`
+	Time          time.Time   `json:"time"`
+	Kind          string      `json:"kind"`
+	Event         *string     `json:"event"`
+	Action        *string     `json:"action"`
+	Project       *string     `json:"project"`
+	Service       *string     `json:"service"`
+	Host          *string     `json:"host"`
+	Method        *string     `json:"method"`
+	Path          *string     `json:"path"`
+	Route         *string     `json:"route"`
+	Status        *int        `json:"status"`
+	DurationMS    *int64      `json:"origin_duration_ms"`
+	ContentType   *string     `json:"content_type"`
+	PageView      bool        `json:"page_view"`
+	PageViewBasis *string     `json:"page_view_basis"`
+	Meaningful    bool        `json:"meaningful"`
+	Background    bool        `json:"background"`
+	Static        bool        `json:"static"`
+	Excluded      *string     `json:"excluded"`
+	Referrer      *string     `json:"referrer"`
+	AIService     *string     `json:"referrer_ai_service"`
+	Evidence      *string     `json:"referrer_evidence"`
+	Sampled       bool        `json:"sampled"`
+	SampleRate    *int        `json:"sample_interval"`
+	SecAction     *string     `json:"security_action"`
+	AuthAllowed   *bool       `json:"auth_allowed"`
+	Client        EventClient `json:"client"`
+	Trust         string      `json:"ip_trust"`
+	VisitorID     *string     `json:"visitor_id"`
+	VisitorLabel  *string     `json:"visitor_label"`
+	SessionID     *string     `json:"session_id"`
+	RelatedID     *string     `json:"related_event_id"`
+	Attrs         any         `json:"attributes"`
+	Sources       []string    `json:"sources"`
+	Refs          []Ref       `json:"refs"`
+}
+
+// EventClient is what an event's User-Agent said, reduced to categories, and whether a named agent's
+// address matched its operator's published list.
+type EventClient struct {
+	Class        string  `json:"traffic_class" enum:"browser|automated|other|unknown"`
+	Basis        string  `json:"basis" enum:"user_agent|historical|none"`
+	Browser      *string `json:"browser"`
+	OS           *string `json:"os"`
+	Agent        *string `json:"agent"`
+	Category     *string `json:"agent_category"`
+	Token        *string `json:"agent_token"`
+	Verification *string `json:"verification" enum:"verified|failed|unverified"`
 }
 
 // Ref is a link to the source record; Blackbox keeps its lines 30 days.
@@ -333,6 +406,7 @@ type List[T any] struct {
 
 // Referrals are where sessions came from.
 type Referrals struct {
+	AI            []AIReferral   `json:"ai_referrals"`
 	External      []NamedCount   `json:"external_referrers"`
 	Internal      []NamedCount   `json:"internal_referrers"`
 	DirectUnknown int64          `json:"direct_or_unknown_sessions"`

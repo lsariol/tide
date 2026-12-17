@@ -23,7 +23,7 @@ import (
 const GB = 1e9
 
 // Categories are the tables storage reports group sizes by.
-var Categories = []string{"observations", "observation_ips", "events", "sessions", "visitors", "visitor_ips", "gaps", "storage_samples", "access_audit"}
+var Categories = []string{"observations", "observation_ips", "events", "sessions", "visitors", "visitor_ips", "edge_traffic", "gaps", "storage_samples", "access_audit"}
 
 // Sample is one storage measurement.
 type Sample struct {
@@ -187,7 +187,7 @@ func Rebuild(ctx context.Context, st *store.Store, proc *ingest.Processor, apply
 	began := time.Now()
 	err := st.InMaintenance(ctx, func(tx pgx.Tx) error {
 		for _, q := range []string{
-			`CREATE TEMP TABLE before_events ON COMMIT DROP AS SELECT id, visitor_id, session_id, kind, is_page_view, meaningful, excluded, merge_state, project_id FROM tide.events`,
+			`CREATE TEMP TABLE before_events ON COMMIT DROP AS SELECT id, visitor_id, session_id, kind, is_page_view, meaningful, excluded, project_id, ua_class, agent_id, agent_verification, referrer_service FROM tide.events`,
 			`CREATE TEMP TABLE before_sessions ON COMMIT DROP AS SELECT id, started_at, ended_at, events FROM tide.sessions`,
 		} {
 			if _, err := tx.Exec(ctx, q); err != nil {
@@ -198,8 +198,11 @@ func Rebuild(ctx context.Context, st *store.Store, proc *ingest.Processor, apply
 			Scan(&r.EventsBefore, &r.VisitorsBefore, &r.SessionsBefore); err != nil {
 			return err
 		}
-		// A rebuild applies the settings file's current project mapping.
+		// A rebuild applies the settings file's current project mapping, and the address lists last loaded.
 		if err := ingest.SyncProjects(ctx, tx, proc.Cfg); err != nil {
+			return err
+		}
+		if err := proc.LoadRanges(ctx, tx); err != nil {
 			return err
 		}
 		for _, q := range []string{`DELETE FROM tide.sessions`, `DELETE FROM tide.visitor_ips`, `DELETE FROM tide.visitors`,
@@ -227,8 +230,10 @@ func Rebuild(ctx context.Context, st *store.Store, proc *ingest.Processor, apply
 			(SELECT count(*) FROM tide.events e WHERE NOT EXISTS (SELECT 1 FROM before_events b WHERE b.id = e.id)),
 			(SELECT count(*) FROM before_events b WHERE NOT EXISTS (SELECT 1 FROM tide.events e WHERE e.id = b.id)),
 			(SELECT count(*) FROM tide.events e JOIN before_events b ON b.id = e.id WHERE
-				(e.visitor_id, e.session_id, e.kind, e.is_page_view, e.meaningful, e.excluded, e.merge_state, e.project_id) IS DISTINCT FROM
-				(b.visitor_id, b.session_id, b.kind, b.is_page_view, b.meaningful, b.excluded, b.merge_state, b.project_id)),
+				(e.visitor_id, e.session_id, e.kind, e.is_page_view, e.meaningful, e.excluded, e.project_id, e.ua_class, e.agent_id,
+				 e.agent_verification, e.referrer_service) IS DISTINCT FROM
+				(b.visitor_id, b.session_id, b.kind, b.is_page_view, b.meaningful, b.excluded, b.project_id, b.ua_class, b.agent_id,
+				 b.agent_verification, b.referrer_service)),
 			(SELECT count(*) FROM tide.sessions s WHERE NOT EXISTS (SELECT 1 FROM before_sessions b WHERE b.id = s.id
 				AND b.started_at = s.started_at AND b.ended_at = s.ended_at AND b.events = s.events)),
 			(SELECT count(*) FROM before_sessions b WHERE NOT EXISTS (SELECT 1 FROM tide.sessions s WHERE b.id = s.id

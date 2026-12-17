@@ -8,6 +8,7 @@
       "sources": [
         {
           "capability": "full_within_scope",
+          "caught_up_at": "2026-03-02T14:59:55Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T14:00:00Z",
           "note": "origin requests and events the services log, within Blackbox's retention",
@@ -17,6 +18,7 @@
         },
         {
           "capability": "observed",
+          "caught_up_at": "2026-03-02T14:59:00Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T12:40:00Z",
           "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
@@ -26,6 +28,7 @@
         },
         {
           "capability": "sampled",
+          "caught_up_at": "2026-03-02T14:58:00Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T12:12:00Z",
           "note": "sampled security actions: each stands for sample_interval events",
@@ -34,59 +37,138 @@
           "state": "ok"
         },
         {
-          "capability": "disabled",
-          "last_success_at": null,
-          "newest_event_at": null,
-          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
-          "partition": "http_requests",
-          "source": "cloudflare_logpush",
-          "state": "disabled"
+          "capability": "estimated",
+          "caught_up_at": "2026-03-02T15:00:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T13:00:00Z",
+          "note": "every request Cloudflare served, estimated from samples; kept apart from origin counts",
+          "partition": "zone-test",
+          "source": "cloudflare_edge",
+          "state": "ok"
         }
       ],
       "state": "partial"
     },
     "data": {
+      "ai_referrals": [
+        {
+          "name": "ChatGPT",
+          "operator": "OpenAI",
+          "service": "chatgpt",
+          "sessions": 1
+        }
+      ],
       "auth_decisions": 2,
-      "page_views": {
-        "change_ratio": null,
-        "current": 12,
-        "previous": null
+      "automated": {
+        "agents": 2,
+        "ai_requests": 4,
+        "categories": [
+          {
+            "count": 4,
+            "name": "ai_crawler"
+          },
+          {
+            "count": 1,
+            "name": "http_client"
+          },
+          {
+            "count": 1,
+            "name": "other_bot"
+          }
+        ],
+        "failed_verification_requests": 1,
+        "requests": {
+          "change_ratio": null,
+          "current": 6,
+          "previous": null
+        },
+        "share_of_requests": 0.2727272727272727,
+        "top_agents": [
+          {
+            "category": "ai_crawler",
+            "id": "gptbot",
+            "name": "GPTBot",
+            "operator": "OpenAI",
+            "requests": 4
+          },
+          {
+            "category": "http_client",
+            "id": "curl",
+            "name": "curl",
+            "operator": null,
+            "requests": 1
+          }
+        ],
+        "unidentified_requests": 1,
+        "verified_requests": 3
+      },
+      "edge": {
+        "ai_requests": 11,
+        "automated_requests": 16,
+        "estimated_bytes": 172600,
+        "estimated_requests": 93,
+        "served_from_cache": 43
+      },
+      "engagement": {
+        "median_session_duration_s": 90,
+        "page_views": {
+          "change_ratio": null,
+          "current": 12,
+          "previous": null
+        },
+        "page_views_per_session": 2.2,
+        "sessions_started": {
+          "change_ratio": null,
+          "current": 5,
+          "previous": null
+        },
+        "single_page_session_ratio": 0.6,
+        "visitors": {
+          "unit": "visitors",
+          "value": 4,
+          "windows": [
+            {
+              "visitors": 4,
+              "window": 227,
+              "window_end": "2026-03-08T00:00:00Z",
+              "window_start": "2025-12-08T00:00:00Z"
+            }
+          ]
+        }
       },
       "requests": {
         "change_ratio": null,
-        "current": 16,
+        "current": 22,
         "previous": null
       },
       "requests_excluded": 2,
       "requests_without_visitor": 1,
       "responses_4xx": 1,
-      "responses_5xx": 0,
+      "responses_5xx": 1,
       "security_events_sampled": 1,
-      "sessions_started": {
-        "change_ratio": null,
-        "current": 4,
-        "previous": null
-      },
       "top_projects": [
         {
+          "automated_requests": 5,
           "id": "example-site",
           "name": "Example site",
           "page_views": 5,
-          "requests": 8,
-          "responses_5xx": 0,
-          "sessions_started": 3,
-          "visitors": 3
+          "requests": 13,
+          "responses_5xx": 1,
+          "sessions_started": 4,
+          "visitors": 4
         },
         {
+          "automated_requests": 1,
           "id": "personal-site",
           "name": "Personal site",
           "page_views": 4,
-          "requests": 5,
+          "requests": 6,
           "responses_5xx": 0,
           "sessions_started": 2,
           "visitors": 1
         },
         {
+          "automated_requests": 0,
           "id": "status-site",
           "name": "Status page",
           "page_views": 2,
@@ -96,6 +178,7 @@
           "visitors": 1
         },
         {
+          "automated_requests": 0,
           "id": "legacy-site",
           "name": "legacy-site",
           "page_views": 1,
@@ -108,11 +191,22 @@
       "top_referrers": [
         {
           "count": 1,
+          "name": "chatgpt.com"
+        },
+        {
+          "count": 1,
           "name": "search.example.net"
         }
       ],
+      "traffic_classes": {
+        "automated": 6,
+        "browser": 15,
+        "other": 0,
+        "unknown": 1
+      },
       "trend": [
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -122,6 +216,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -131,6 +226,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -140,6 +236,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -149,6 +246,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -158,6 +256,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -167,6 +266,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -176,34 +276,23 @@
           "visitors": null
         },
         {
+          "automated_requests": 6,
           "page_views": 12,
-          "requests": 16,
+          "requests": 22,
           "responses_4xx": 1,
-          "responses_5xx": 0,
-          "sessions_started": 4,
+          "responses_5xx": 1,
+          "sessions_started": 5,
           "start": "2026-03-02T00:00:00Z",
-          "visitors": 3
+          "visitors": 4
         }
-      ],
-      "visitors": {
-        "unit": "visitors",
-        "value": 3,
-        "windows": [
-          {
-            "visitors": 3,
-            "window": 227,
-            "window_end": "2026-03-08T00:00:00Z",
-            "window_start": "2025-12-08T00:00:00Z"
-          }
-        ]
-      }
+      ]
     },
     "generated_at": "2026-03-02T15:00:00Z",
     "range": {
       "from": "2026-02-23T15:00:00Z",
       "to": "2026-03-02T15:00:00Z"
     },
-    "schema_version": 1
+    "schema_version": 2
   },
   "status": 200
 }

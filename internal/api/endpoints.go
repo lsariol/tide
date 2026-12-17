@@ -23,7 +23,7 @@ func (s *Server) endpoints() []endpoint {
 				st, err := en.Status(ctx, s.opts.Health, s.opts.Version, s.opts.Storage)
 				return st, nil, nil, err
 			}},
-		{Path: "/v1/sources", Scope: statusRead, Summary: "Each source partition: capability, state, position, durable and runtime counters, lag", Response: []analytics.SourceStatus{},
+		{Path: "/v1/sources", Scope: statusRead, Summary: "Each source partition: capability, state, position, delay, backfill progress, durable and runtime counters", Response: []analytics.SourceStatus{},
 			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
 				st, err := en.SourceStates(ctx, s.opts.Health)
 				return st, nil, nil, err
@@ -34,13 +34,13 @@ func (s *Server) endpoints() []endpoint {
 				return st, nil, nil, err
 			}},
 		{Path: "/v1/overview", Scope: analyticsRead, Params: params(commonParams, []string{"bucket"}), Range: week,
-			Summary: "Ecosystem cards with the previous period, top projects and referrers, and a trend", Response: analytics.Overview{},
+			Summary: "Requests by traffic class, browser-like engagement, automated traffic, AI referrals and edge estimates, with the previous period and a trend", Response: analytics.Overview{},
 			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
 				o, err := en.Overview(ctx, f)
 				return o, rangeOf(f), nil, err
 			}},
-		{Path: "/v1/traffic", Scope: analyticsRead, Params: params(commonParams, []string{"bucket"}), Range: week,
-			Summary: "Requests per bucket, methods, statuses, sides, origin latency, bytes, audience and routes", Response: analytics.Traffic{},
+		{Path: "/v1/traffic", Scope: analyticsRead, Params: params(commonParams, clientParams, []string{"bucket"}), Range: week,
+			Summary: "Requests per bucket, methods, statuses, traffic classes, origin latency, bytes, audience, routes and the edge's estimate", Response: analytics.Traffic{},
 			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
 				t, err := en.Traffic(ctx, f)
 				return t, rangeOf(f), nil, err
@@ -66,7 +66,7 @@ func (s *Server) endpoints() []endpoint {
 				p, err := en.Project(ctx, f)
 				return p, rangeOf(f), nil, err
 			}},
-		{Path: "/v1/visitors", Scope: analyticsRead, Params: params(commonParams, pageParams), Range: week,
+		{Path: "/v1/visitors", Scope: analyticsRead, Params: params(commonParams, clientParams, pageParams), Range: week,
 			Summary: "Visitors active in the range under opaque labels, most recent first", Response: analytics.List[analytics.Visitor]{},
 			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
 				v, err := en.VisitorList(ctx, f)
@@ -91,7 +91,7 @@ func (s *Server) endpoints() []endpoint {
 				}
 				return d, nil, nil, nil
 			}},
-		{Path: "/v1/sessions", Scope: analyticsRead, Params: params(rangeParams, []string{"project", "visitor"}, pageParams), Range: week,
+		{Path: "/v1/sessions", Scope: analyticsRead, Params: params(rangeParams, []string{"project", "visitor", "traffic", "agent"}, pageParams), Range: week,
 			Summary: "Sessions that started in the range, newest first", Response: analytics.List[analytics.SessionSummary]{},
 			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
 				v, err := en.SessionList(ctx, f)
@@ -107,23 +107,41 @@ func (s *Server) endpoints() []endpoint {
 				d, err := en.SessionDetail(ctx, id)
 				return d, nil, nil, err
 			}},
-		{Path: "/v1/events", Scope: analyticsRead, Params: params(commonParams, pageParams, []string{"order", "kind", "visitor", "session"}), Range: day,
+		{Path: "/v1/events", Scope: analyticsRead, Params: params(commonParams, clientParams, pageParams, []string{"order", "kind", "visitor", "session"}), Range: day,
 			Summary: "Safe normalized events with source references and visitor and session IDs", Response: analytics.List[analytics.Event]{},
 			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
 				v, err := en.Events(ctx, f)
 				return v, rangeOf(f), nil, err
 			}},
 		{Path: "/v1/referrals", Scope: analyticsRead, Params: params(rangeParams, []string{"project", "host"}), Range: week,
-			Summary: "External and internal referrers, landing pages and direct or unknown sessions", Response: analytics.Referrals{},
+			Summary: "AI, external and internal referrers, landing pages and direct or unknown sessions, for browser-like traffic", Response: analytics.Referrals{},
 			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
 				v, err := en.Referrals(ctx, f)
 				return v, rangeOf(f), nil, err
 			}},
 		{Path: "/v1/transitions", Scope: analyticsRead, Params: params(rangeParams, []string{"project"}), Range: week,
-			Summary: "Directed moves between projects and hosts, observed referrer versus inferred, and visitor overlap", Response: analytics.Transitions{},
+			Summary: "Directed moves between projects and hosts in browser-like sessions, observed referrer versus inferred, and visitor overlap", Response: analytics.Transitions{},
 			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
 				v, err := en.Transitions(ctx, f)
 				return v, rangeOf(f), nil, err
+			}},
+		{Path: "/v1/agents", Scope: analyticsRead, Params: params(rangeParams, []string{"project", "host", "category", "verification", "bucket"}), Range: week,
+			Summary: "Automated traffic by category, operator and agent: verification, statuses, projects, paths, bytes, trend and the edge's estimate", Response: analytics.Agents{},
+			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
+				v, err := en.Agents(ctx, f)
+				return v, rangeOf(f), nil, err
+			}},
+		{Path: "/v1/agents/{id}", Scope: analyticsRead, Params: params(rangeParams, []string{"project", "host", "verification", "bucket"}), Range: week,
+			Summary: "One agent's requests: paths, projects, statuses, trend, edge estimate and recent requests", Response: analytics.AgentDetail{},
+			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
+				v, err := en.Agent(ctx, f, r.PathValue("id"))
+				return v, rangeOf(f), nil, err
+			}},
+		{Path: "/v1/catalog", Scope: analyticsRead, Summary: "The agents, AI referrers and categories Tide recognizes, and each verification list's state",
+			Response: analytics.Catalog{},
+			handle: func(ctx context.Context, r *http.Request, c consumer, f analytics.Filter) (any, *analytics.Range, []string, error) {
+				v, err := en.Catalog(ctx, s.opts.Verify)
+				return v, nil, nil, err
 			}},
 		{Path: "/v1/security", Scope: analyticsRead, Params: params(rangeParams, []string{"project", "host"}), Range: week,
 			Summary: "Access decisions and sampled security actions with their visitor associations", Response: analytics.Security{},

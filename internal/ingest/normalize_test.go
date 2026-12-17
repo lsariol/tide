@@ -1,12 +1,10 @@
 package ingest
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -81,6 +79,22 @@ func TestCanonicalHTTP(t *testing.T) {
 	}
 	if o.UAClass != "browser" || o.UABrowser != "firefox" || o.RequestID != "req-1" || o.Excluded != "" || o.ContentFP == "" {
 		t.Fatalf("details %+v", o)
+	}
+	if o.UAToken != "" || o.UAVersion != domain.UARules {
+		t.Fatalf("client %q %d", o.UAToken, o.UAVersion)
+	}
+}
+
+func TestCanonicalAgent(t *testing.T) {
+	n := testNormalizer(t)
+	o, _, _ := n.Blackbox(rec("example-web", "request", `{"schema_version":1,"event":"http","action":"request","method":"GET","path":"/",
+		"status":200,"client_ip":"203.0.113.9","user_agent":"Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"}`), "e")
+	if o.UAClass != domain.ClassAutomated || o.UAToken != "GPTBot" || o.Excluded != "" {
+		t.Fatalf("agent %q %q %q", o.UAClass, o.UAToken, o.Excluded)
+	}
+	o, _, _ = n.Blackbox(rec("example-web", "request", `{"schema_version":1,"event":"http","action":"request","method":"GET","path":"/","status":200}`), "e")
+	if o.UAClass != domain.ClassUnknown || o.UAVersion != domain.UARules {
+		t.Fatalf("no User-Agent %q %d", o.UAClass, o.UAVersion)
 	}
 }
 
@@ -268,17 +282,11 @@ func TestCloudflareNormalize(t *testing.T) {
 		t.Fatal("sample interval floor")
 	}
 
-	sc := bufio.NewScanner(bytes.NewReader(cfFixture(t, "logpush-http-requests.ndjson")))
-	sc.Scan()
-	lp, err := cloudflare.ParseLogpushLine(sc.Bytes())
-	if err != nil {
-		t.Fatal(err)
+	if o.UAClass != domain.ClassBrowser || o.UAVersion != domain.UARules {
+		t.Fatalf("security client %q %d", o.UAClass, o.UAVersion)
 	}
-	o, v, _ = n.Logpush("zone-1", lp)
-	if v != Accepted || o.ExternalKey != "8c3f0b1e2a4d5f6e" || o.Side != domain.SideEdge || o.Referrer != "https://personal.example.com/about" || o.CacheStatus != "miss" || o.Country != "NL" {
-		t.Fatalf("logpush %+v", o)
-	}
-	if strings.Contains(o.Path, "utm") {
-		t.Fatal("logpush kept the query")
+	o, _, _ = n.Access(access.Result[0])
+	if o.UAClass != domain.ClassUnknown || o.UAVersion != domain.UARules {
+		t.Fatalf("access client %q %d", o.UAClass, o.UAVersion)
 	}
 }

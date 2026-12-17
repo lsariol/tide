@@ -126,7 +126,7 @@ type File struct {
 	Exclusions      Exclusions     `yaml:"exclusions"`
 	Classification  Classification `yaml:"classification"`
 	Events          Events         `yaml:"events"`
-	Merge           Merge          `yaml:"merge"`
+	Agents          Agents         `yaml:"agents"`
 	Cloudflare      Cloudflare     `yaml:"cloudflare"`
 
 	// Parsed values, filled by Validate.
@@ -159,7 +159,9 @@ type Blackbox struct {
 	GapOverlap      time.Duration `yaml:"gap_overlap"`
 	RetryMin        time.Duration `yaml:"retry_min"`
 	RetryMax        time.Duration `yaml:"retry_max"`
-	Legacy          []Legacy      `yaml:"legacy"`
+	// History reads the feed once from its oldest line to classify stored requests by the User-Agent they carried.
+	History bool     `yaml:"history"`
+	Legacy  []Legacy `yaml:"legacy"`
 }
 
 // Legacy allows one compose project's hand-written request lines (component=http, msg=request).
@@ -203,18 +205,24 @@ type Events struct {
 	Attributes []string `yaml:"attributes"` // the attribute names kept, if their values are plain and short
 }
 
-// Merge is when an edge and an origin observation are the same request.
-type Merge struct {
-	Tolerance time.Duration `yaml:"tolerance"`
+// Agents is how Tide checks the identity automated clients declare.
+type Agents struct {
+	// Verify fetches the address lists AI and search operators publish, to tell real agents from impersonators.
+	Verify          bool          `yaml:"verify"`
+	RefreshInterval time.Duration `yaml:"refresh_interval"`
 }
 
-// Cloudflare holds the optional sources, each off until verified.
+// Cloudflare holds the optional sources, each off until enabled.
 type Cloudflare struct {
-	APIBase   string   `yaml:"api_base"`
-	AccountID string   `yaml:"account_id"`
-	Access    Access   `yaml:"access"`
-	Security  Security `yaml:"security"`
-	Logpush   Logpush  `yaml:"logpush"`
+	APIBase   string `yaml:"api_base"`
+	AccountID string `yaml:"account_id"`
+	// Zones are the zones the GraphQL sources read, shared by security and edge.
+	Zones []Zone `yaml:"zones"`
+	// MinSpacing spaces every GraphQL call, which security and edge share one quota for.
+	MinSpacing time.Duration `yaml:"min_spacing"`
+	Access     Access        `yaml:"access"`
+	Security   Security      `yaml:"security"`
+	Edge       Edge          `yaml:"edge"`
 }
 
 // Access is Cloudflare Access authentication logs.
@@ -232,25 +240,28 @@ type Access struct {
 // Security is sampled WAF security events from the GraphQL API.
 type Security struct {
 	Enabled      bool          `yaml:"enabled"`
-	Zones        []Zone        `yaml:"zones"`
 	PollInterval time.Duration `yaml:"poll_interval"`
 	Window       time.Duration `yaml:"window"`
 	Overlap      time.Duration `yaml:"overlap"`
 	Lag          time.Duration `yaml:"lag"`
 	Limit        int           `yaml:"limit"`
 	Lookback     time.Duration `yaml:"lookback"`
-	MinSpacing   time.Duration `yaml:"min_spacing"`
+}
+
+// Edge is hourly request estimates from Cloudflare's sampled HTTP analytics, including cached requests.
+type Edge struct {
+	Enabled      bool          `yaml:"enabled"`
+	PollInterval time.Duration `yaml:"poll_interval"`
+	Window       time.Duration `yaml:"window"`
+	Overlap      time.Duration `yaml:"overlap"`
+	Limit        int           `yaml:"limit"`
+	Lookback     time.Duration `yaml:"lookback"`
 }
 
 // Zone is one Cloudflare zone and the hosts it serves.
 type Zone struct {
 	Tag   string   `yaml:"tag"`
 	Hosts []string `yaml:"hosts"`
-}
-
-// Logpush is HTTP request logs pushed by Cloudflare; never on until approved.
-type Logpush struct {
-	Enabled bool `yaml:"enabled"`
 }
 
 // Default is the settings with nothing in the file.
@@ -260,7 +271,7 @@ func Default() File {
 		Sessions: Sessions{Inactivity: 15 * time.Minute, Extension: 60 * time.Minute},
 		Storage:  Storage{WarnGB: 4, UrgentGB: 5, Sample: time.Hour},
 		Blackbox: Blackbox{Enabled: true, PollInterval: 5 * time.Second, Batch: 1000, GapPollInterval: 5 * time.Minute,
-			GapOverlap: 24 * time.Hour, RetryMin: time.Second, RetryMax: time.Minute},
+			GapOverlap: 24 * time.Hour, RetryMin: time.Second, RetryMax: time.Minute, History: true},
 		Discovery:      Discovery{Projects: true, Hosts: false},
 		IgnoreProjects: []string{"tide", "blackbox", "sonar", "vista", "cove", "lighthouse", "sparkdb", "cloudflared"},
 		Exclusions:     Exclusions{UserAgents: []string{"Sonar/"}, Paths: []string{"/healthz", "/readyz"}},
@@ -270,13 +281,16 @@ func Default() File {
 			APIPrefixes:      []string{"/api/"},
 		},
 		Events: Events{Attributes: []string{"operation", "outcome", "duration_ms"}},
-		Merge:  Merge{Tolerance: 30 * time.Second},
+		Agents: Agents{Verify: true, RefreshInterval: 24 * time.Hour},
 		Cloudflare: Cloudflare{
-			APIBase: "https://api.cloudflare.com/client/v4",
+			APIBase:    "https://api.cloudflare.com/client/v4",
+			MinSpacing: 1100 * time.Millisecond,
 			Access: Access{PollInterval: 60 * time.Second, Window: time.Hour, Overlap: 10 * time.Minute, Lag: time.Minute,
 				PerPage: 1000, MaxPages: 50, Lookback: 7 * 24 * time.Hour},
 			Security: Security{PollInterval: 2 * time.Minute, Window: time.Hour, Overlap: 10 * time.Minute, Lag: 2 * time.Minute,
-				Limit: 1000, Lookback: 30 * 24 * time.Hour, MinSpacing: 1100 * time.Millisecond},
+				Limit: 1000, Lookback: 30 * 24 * time.Hour},
+			Edge: Edge{PollInterval: 15 * time.Minute, Window: 24 * time.Hour, Overlap: 3 * time.Hour, Limit: 10000,
+				Lookback: 29 * 24 * time.Hour},
 		},
 	}
 }
@@ -425,12 +439,12 @@ func (f *File) Validate() error {
 			bad("events: attribute %q must be lowercase snake_case", a)
 		}
 	}
-	if f.Merge.Tolerance <= 0 || f.Merge.Tolerance > 10*time.Minute {
-		bad("merge: tolerance must be above 0 and at most 10m")
+	if f.Agents.Verify && f.Agents.RefreshInterval < time.Hour {
+		bad("agents: refresh_interval must be at least 1h")
 	}
 
 	cf := f.Cloudflare
-	if (cf.Access.Enabled || cf.Security.Enabled) && !strings.HasPrefix(cf.APIBase, "https://") && !strings.HasPrefix(cf.APIBase, "http://127.0.0.1") {
+	if (cf.Access.Enabled || cf.Security.Enabled || cf.Edge.Enabled) && !strings.HasPrefix(cf.APIBase, "https://") && !strings.HasPrefix(cf.APIBase, "http://127.0.0.1") {
 		bad("cloudflare: api_base must be https")
 	}
 	if cf.Access.Enabled {
@@ -442,16 +456,21 @@ func (f *File) Validate() error {
 			bad("cloudflare.access: poll_interval at least 10s, window at least 1m, overlap below window, per_page 1 to 1000, max_pages at least 1")
 		}
 	}
+	if (cf.Security.Enabled || cf.Edge.Enabled) && len(cf.Zones) == 0 {
+		bad("cloudflare: security and edge need at least one entry in cloudflare.zones")
+	}
+	seenZone := map[string]bool{}
+	for _, z := range cf.Zones {
+		if z.Tag == "" || seenZone[z.Tag] {
+			bad("cloudflare.zones: each zone needs its tag, listed once")
+		}
+		seenZone[z.Tag] = true
+	}
+	if cf.MinSpacing < 0 || cf.MinSpacing > time.Minute {
+		bad("cloudflare: min_spacing must be from 0 to 1m")
+	}
 	if cf.Security.Enabled {
 		s := cf.Security
-		if len(s.Zones) == 0 {
-			bad("cloudflare.security: needs at least one zone")
-		}
-		for _, z := range s.Zones {
-			if z.Tag == "" {
-				bad("cloudflare.security: each zone needs its tag")
-			}
-		}
 		if s.PollInterval < time.Minute || s.PollInterval > 5*time.Minute {
 			bad("cloudflare.security: poll_interval must be from 1m to 5m")
 		}
@@ -459,8 +478,20 @@ func (f *File) Validate() error {
 			bad("cloudflare.security: window at least 1m, overlap below window, limit 1 to 10000")
 		}
 	}
-	if cf.Logpush.Enabled {
-		bad("cloudflare.logpush: can't be enabled: HTTP Logpush is usage-billed and has no proven provider-side cap or approved receiver yet, so this Tide has no receiver for it")
+	if cf.Edge.Enabled {
+		e := cf.Edge
+		if e.PollInterval < 5*time.Minute || e.PollInterval > time.Hour {
+			bad("cloudflare.edge: poll_interval must be from 5m to 1h")
+		}
+		if e.Window < time.Hour || e.Window > 30*24*time.Hour || e.Overlap < time.Hour || e.Overlap > 24*time.Hour {
+			bad("cloudflare.edge: window must be from 1h to 720h, overlap from 1h to 24h")
+		}
+		if e.Limit < 100 || e.Limit > 10000 {
+			bad("cloudflare.edge: limit must be from 100 to 10000")
+		}
+		if e.Lookback < time.Hour || e.Lookback > 30*24*time.Hour {
+			bad("cloudflare.edge: lookback must be from 1h to 720h; Cloudflare keeps about 31 days")
+		}
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("config: %s", strings.Join(problems, "; "))

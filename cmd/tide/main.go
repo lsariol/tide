@@ -26,7 +26,6 @@ import (
 	"github.com/lsariol/tide/internal/config"
 	"github.com/lsariol/tide/internal/domain"
 	"github.com/lsariol/tide/internal/maintenance"
-	"github.com/lsariol/tide/internal/source/cloudflare"
 )
 
 // command is one entry of the command table; help comes from it.
@@ -51,8 +50,6 @@ func init() {
 		{"forget", "Delete one address's data and keep it from coming back", "tide forget (--ip <address> | --visitor <id>) [--apply] [--yes]",
 			[]string{"--ip       The client address to delete", "--visitor  A visitor ID, whose address is deleted", "--apply    Delete; without it this is a dry run", "--yes      Don't ask before deleting"},
 			[]string{"docker exec -it tide /tide forget --visitor 3f2a…", "docker exec -it tide /tide forget --ip 192.0.2.10 --apply"}, runForget},
-		{"probe", "Check, read-only, what the Cloudflare tokens can read", "tide probe", nil,
-			[]string{"docker exec -it tide /tide probe"}, runProbe},
 		{"version", "Print the version", "tide version", nil, []string{"tide version"}, runVersion},
 		{"help", "Show commands, or one command's usage", "tide help [command]", nil, []string{"tide help rebuild"}, runHelp},
 	}
@@ -98,11 +95,11 @@ func runHelp(args []string) int {
 		fmt.Printf("  %-8s %s\n", c.name, c.summary)
 	}
 	fmt.Print("\nMaintenance:\n")
-	for _, c := range commands[2:5] {
+	for _, c := range commands[2:4] {
 		fmt.Printf("  %-8s %s\n", c.name, c.summary)
 	}
 	fmt.Print("\nOther:\n")
-	for _, c := range commands[5:] {
+	for _, c := range commands[4:] {
 		fmt.Printf("  %-8s %s\n", c.name, c.summary)
 	}
 	return 0
@@ -291,62 +288,6 @@ func runForget(args []string) int {
 		fmt.Fprintln(os.Stderr, "✓ Deleted, and suppressed so replays don't bring it back. Blackbox still has its own lines for up to 30 days.")
 	} else {
 		fmt.Fprintln(os.Stderr, "✓ Dry run: nothing changed. Run again with --apply to delete.")
-	}
-	return 0
-}
-
-func runProbe(args []string) int {
-	if len(args) > 0 {
-		fmt.Fprintln(os.Stderr, "✗ probe takes no arguments.\nUsage: tide probe")
-		return 1
-	}
-	env, err := config.LoadEnv(os.Getenv, false)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "✗ %v\n", err)
-		return 1
-	}
-	cfg, err := config.Load(env.ConfigPath, env.ConfigExplicit)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "✗ %v\n", err)
-		return 1
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	now := time.Now().UTC()
-	var findings []cloudflare.Finding
-	switch {
-	case env.CloudflareAccessToken == "":
-		findings = append(findings, cloudflare.Finding{Check: "access", Detail: config.KeyCFAccessToken + " isn't set"})
-	case cfg.Cloudflare.AccountID == "":
-		findings = append(findings, cloudflare.Finding{Check: "access", Detail: "cloudflare.account_id isn't in the settings file"})
-	default:
-		findings = append(findings, cloudflare.ProbeAccess(ctx, cloudflare.New(cfg.Cloudflare.APIBase, env.CloudflareAccessToken), cfg.Cloudflare.AccountID, now)...)
-	}
-	switch {
-	case env.CloudflareAnalyticsToken == "":
-		findings = append(findings, cloudflare.Finding{Check: "security", Detail: config.KeyCFAnalyticToken + " isn't set"})
-	case len(cfg.Cloudflare.Security.Zones) == 0:
-		findings = append(findings, cloudflare.Finding{Check: "security", Detail: "no zones under cloudflare.security.zones"})
-	default:
-		api := cloudflare.New(cfg.Cloudflare.APIBase, env.CloudflareAnalyticsToken)
-		for _, z := range cfg.Cloudflare.Security.Zones {
-			findings = append(findings, cloudflare.ProbeSecurity(ctx, api, z.Tag, now)...)
-		}
-	}
-	findings = append(findings, cloudflare.Finding{Check: "logpush", Detail: "not probed: Tide has no receiver, and creating a job would be billed usage"})
-	failed := false
-	for _, f := range findings {
-		mark := "✗"
-		if f.OK {
-			mark = "✓"
-		} else {
-			failed = true
-		}
-		fmt.Printf("%s %s: %s\n", mark, f.Check, f.Detail)
-	}
-	fmt.Printf("%d checks\n", len(findings))
-	if failed {
-		return 1
 	}
 	return 0
 }

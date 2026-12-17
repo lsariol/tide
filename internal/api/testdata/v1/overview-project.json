@@ -8,6 +8,7 @@
       "sources": [
         {
           "capability": "full_within_scope",
+          "caught_up_at": "2026-03-02T14:59:55Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T14:00:00Z",
           "note": "origin requests and events the services log, within Blackbox's retention",
@@ -17,6 +18,7 @@
         },
         {
           "capability": "observed",
+          "caught_up_at": "2026-03-02T14:59:00Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T12:40:00Z",
           "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
@@ -26,6 +28,7 @@
         },
         {
           "capability": "sampled",
+          "caught_up_at": "2026-03-02T14:58:00Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T12:12:00Z",
           "note": "sampled security actions: each stands for sample_interval events",
@@ -34,58 +37,135 @@
           "state": "ok"
         },
         {
-          "capability": "disabled",
-          "last_success_at": null,
-          "newest_event_at": null,
-          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
-          "partition": "http_requests",
-          "source": "cloudflare_logpush",
-          "state": "disabled"
+          "capability": "estimated",
+          "caught_up_at": "2026-03-02T15:00:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T13:00:00Z",
+          "note": "every request Cloudflare served, estimated from samples; kept apart from origin counts",
+          "partition": "zone-test",
+          "source": "cloudflare_edge",
+          "state": "ok"
         }
       ],
       "state": "partial"
     },
     "data": {
+      "ai_referrals": [
+        {
+          "name": "ChatGPT",
+          "operator": "OpenAI",
+          "service": "chatgpt",
+          "sessions": 1
+        }
+      ],
       "auth_decisions": 0,
-      "page_views": {
-        "change_ratio": null,
-        "current": 5,
-        "previous": null
+      "automated": {
+        "agents": 1,
+        "ai_requests": 4,
+        "categories": [
+          {
+            "count": 4,
+            "name": "ai_crawler"
+          },
+          {
+            "count": 1,
+            "name": "other_bot"
+          }
+        ],
+        "failed_verification_requests": 1,
+        "requests": {
+          "change_ratio": null,
+          "current": 5,
+          "previous": null
+        },
+        "share_of_requests": 0.38461538461538464,
+        "top_agents": [
+          {
+            "category": "ai_crawler",
+            "id": "gptbot",
+            "name": "GPTBot",
+            "operator": "OpenAI",
+            "requests": 4
+          }
+        ],
+        "unidentified_requests": 1,
+        "verified_requests": 3
+      },
+      "edge": {
+        "ai_requests": 11,
+        "automated_requests": 16,
+        "estimated_bytes": 152500,
+        "estimated_requests": 81,
+        "served_from_cache": 33
+      },
+      "engagement": {
+        "median_session_duration_s": 105,
+        "page_views": {
+          "change_ratio": null,
+          "current": 5,
+          "previous": null
+        },
+        "page_views_per_session": 2.5,
+        "sessions_started": {
+          "change_ratio": null,
+          "current": 4,
+          "previous": null
+        },
+        "single_page_session_ratio": 0.5,
+        "visitors": {
+          "unit": "visitors",
+          "value": 4,
+          "windows": [
+            {
+              "visitors": 4,
+              "window": 227,
+              "window_end": "2026-03-08T00:00:00Z",
+              "window_start": "2025-12-08T00:00:00Z"
+            }
+          ]
+        }
       },
       "requests": {
         "change_ratio": null,
-        "current": 8,
+        "current": 13,
         "previous": null
       },
       "requests_excluded": 1,
       "requests_without_visitor": 0,
       "responses_4xx": 1,
-      "responses_5xx": 0,
+      "responses_5xx": 1,
       "security_events_sampled": 1,
-      "sessions_started": {
-        "change_ratio": null,
-        "current": 3,
-        "previous": null
-      },
       "top_projects": [
         {
+          "automated_requests": 5,
           "id": "example-site",
           "name": "Example site",
           "page_views": 5,
-          "requests": 8,
-          "responses_5xx": 0,
-          "sessions_started": 3,
-          "visitors": 3
+          "requests": 13,
+          "responses_5xx": 1,
+          "sessions_started": 4,
+          "visitors": 4
         }
       ],
       "top_referrers": [
         {
           "count": 1,
+          "name": "chatgpt.com"
+        },
+        {
+          "count": 1,
           "name": "search.example.net"
         }
       ],
+      "traffic_classes": {
+        "automated": 5,
+        "browser": 8,
+        "other": 0,
+        "unknown": 0
+      },
       "trend": [
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -95,6 +175,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -104,6 +185,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -113,6 +195,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -122,6 +205,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -131,6 +215,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -140,6 +225,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -149,6 +235,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -158,6 +245,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -167,6 +255,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -176,6 +265,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -185,6 +275,7 @@
           "visitors": null
         },
         {
+          "automated_requests": null,
           "page_views": null,
           "requests": null,
           "responses_4xx": null,
@@ -194,8 +285,9 @@
           "visitors": null
         },
         {
-          "page_views": 3,
-          "requests": 6,
+          "automated_requests": 4,
+          "page_views": 2,
+          "requests": 9,
           "responses_4xx": 1,
           "responses_5xx": 0,
           "sessions_started": 2,
@@ -203,15 +295,17 @@
           "visitors": 2
         },
         {
-          "page_views": 2,
-          "requests": 2,
+          "automated_requests": 1,
+          "page_views": 3,
+          "requests": 4,
           "responses_4xx": 0,
-          "responses_5xx": 0,
-          "sessions_started": 1,
+          "responses_5xx": 1,
+          "sessions_started": 2,
           "start": "2026-03-02T13:00:00Z",
-          "visitors": 1
+          "visitors": 2
         },
         {
+          "automated_requests": 0,
           "page_views": 0,
           "requests": 0,
           "responses_4xx": 0,
@@ -221,6 +315,7 @@
           "visitors": 0
         },
         {
+          "automated_requests": 0,
           "page_views": 0,
           "requests": 0,
           "responses_4xx": 0,
@@ -230,6 +325,7 @@
           "visitors": 0
         },
         {
+          "automated_requests": 0,
           "page_views": 0,
           "requests": 0,
           "responses_4xx": 0,
@@ -239,6 +335,7 @@
           "visitors": 0
         },
         {
+          "automated_requests": 0,
           "page_views": 0,
           "requests": 0,
           "responses_4xx": 0,
@@ -248,6 +345,7 @@
           "visitors": 0
         },
         {
+          "automated_requests": 0,
           "page_views": 0,
           "requests": 0,
           "responses_4xx": 0,
@@ -257,6 +355,7 @@
           "visitors": 0
         },
         {
+          "automated_requests": 0,
           "page_views": 0,
           "requests": 0,
           "responses_4xx": 0,
@@ -266,6 +365,7 @@
           "visitors": 0
         },
         {
+          "automated_requests": 0,
           "page_views": 0,
           "requests": 0,
           "responses_4xx": 0,
@@ -275,6 +375,7 @@
           "visitors": 0
         },
         {
+          "automated_requests": 0,
           "page_views": 0,
           "requests": 0,
           "responses_4xx": 0,
@@ -284,6 +385,7 @@
           "visitors": 0
         },
         {
+          "automated_requests": 0,
           "page_views": 0,
           "requests": 0,
           "responses_4xx": 0,
@@ -293,6 +395,7 @@
           "visitors": 0
         },
         {
+          "automated_requests": 0,
           "page_views": 0,
           "requests": 0,
           "responses_4xx": 0,
@@ -301,26 +404,14 @@
           "start": "2026-03-02T23:00:00Z",
           "visitors": 0
         }
-      ],
-      "visitors": {
-        "unit": "visitors",
-        "value": 3,
-        "windows": [
-          {
-            "visitors": 3,
-            "window": 227,
-            "window_end": "2026-03-08T00:00:00Z",
-            "window_start": "2025-12-08T00:00:00Z"
-          }
-        ]
-      }
+      ]
     },
     "generated_at": "2026-03-02T15:00:00Z",
     "range": {
       "from": "2026-03-02T00:00:00Z",
       "to": "2026-03-03T00:00:00Z"
     },
-    "schema_version": 1
+    "schema_version": 2
   },
   "status": 200
 }

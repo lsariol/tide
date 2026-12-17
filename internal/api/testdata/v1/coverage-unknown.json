@@ -7,6 +7,7 @@
     "sources": [
       {
         "capability": "sampled",
+        "caught_up_at": null,
         "last_success_at": null,
         "newest_event_at": null,
         "partition": "zone-other",

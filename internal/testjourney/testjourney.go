@@ -4,6 +4,7 @@ package testjourney
 
 import (
 	"context"
+	"net/netip"
 	"strconv"
 	"testing"
 	"time"
@@ -45,6 +46,15 @@ func Load(t testing.TB) *Loaded {
 	if err := ingest.SyncProjects(ctx, db.Store.Write, &cfg); err != nil {
 		t.Fatal(err)
 	}
+	// OpenAI's GPTBot list is loaded; the other lists aren't, so their agents stay unverified.
+	listed := netip.MustParsePrefix(testdb.JourneyRanges)
+	l.Proc.SetRanges(domain.Ranges{"openai-gptbot": {listed}})
+	if _, err := db.Store.Write.Exec(ctx, `INSERT INTO tide.agent_ranges (list_id, prefix) VALUES ('openai-gptbot', $1)`, listed); err != nil {
+		t.Fatal(err)
+	}
+	loaded := testdb.JourneyNow.Add(-time.Hour)
+	l.apply(t, ingest.SourceVerification, "openai-gptbot", nil, ingest.Progress{Received: 1, WindowEnd: &loaded, Position: &loaded,
+		CaughtUp: &loaded, Coverage: "loaded"})
 	for i, page := range testdb.JourneyFeed() {
 		var obs []domain.Observation
 		p := ingest.Progress{SetCursor: true, Cursor: testdb.JourneyEpoch + ":" + strconv.Itoa(i+1), Epoch: testdb.JourneyEpoch, Coverage: "complete_within_retention"}
@@ -60,6 +70,10 @@ func Load(t testing.TB) *Loaded {
 				p.Malformed++
 			}
 		}
+		if i == len(testdb.JourneyFeed())-1 {
+			caught := testdb.JourneyNow.Add(-5 * time.Second)
+			p.CaughtUp, p.Position = &caught, &caught
+		}
 		l.apply(t, domain.SourceBlackbox, "feed", obs, p)
 	}
 	end := testdb.JourneyNow.Add(-time.Minute)
@@ -68,20 +82,30 @@ func Load(t testing.TB) *Loaded {
 		o, _, _ := l.Norm.Access(e)
 		obs = append(obs, o)
 	}
-	l.apply(t, domain.SourceAccess, "account", obs, ingest.Progress{WindowEnd: &end, Coverage: "observed", Received: int64(len(obs))})
+	l.apply(t, domain.SourceAccess, "account", obs, ingest.Progress{WindowEnd: &end, Position: &end, CaughtUp: &end, Coverage: "observed", Received: int64(len(obs))})
 	obs = nil
 	for _, e := range testdb.JourneySecurity() {
 		o, _, _ := l.Norm.Security("zone-test", e)
 		obs = append(obs, o)
 	}
 	secEnd := testdb.JourneyNow.Add(-2 * time.Minute)
-	l.apply(t, domain.SourceSecurity, "zone-test", obs, ingest.Progress{WindowEnd: &secEnd, Coverage: "sampled", Received: int64(len(obs))})
-	obs = nil
-	for _, e := range testdb.JourneyLogpush() {
-		o, _, _ := l.Norm.Logpush("zone-test", e)
-		obs = append(obs, o)
+	l.apply(t, domain.SourceSecurity, "zone-test", obs, ingest.Progress{WindowEnd: &secEnd, Position: &secEnd, CaughtUp: &secEnd, Coverage: "sampled", Received: int64(len(obs))})
+	edgeFrom, edgeEnd := testdb.JourneyNow.Add(-4*time.Hour), testdb.JourneyNow
+	if _, err := ingest.LoadState(ctx, db.Store.Write, domain.SourceEdge, "zone-test"); err != nil {
+		t.Fatal(err)
 	}
-	l.Apply(t, obs)
+	err = db.Store.InBatch(ctx, lease.Generation, func(tx pgx.Tx) error {
+		n, err := ingest.StoreEdge(ctx, tx, &cfg, l.Proc.Rules, "zone-test", edgeFrom, edgeEnd, testdb.JourneyEdge())
+		if err != nil {
+			return err
+		}
+		return ingest.SaveProgress(ctx, tx, domain.SourceEdge, "zone-test", ingest.Progress{WindowEnd: &edgeEnd, Position: &edgeEnd,
+			CaughtUp: &edgeEnd, BackfillFrom: &edgeFrom, BackfillTo: &edgeEnd, BackfillDone: &edgeEnd, Coverage: "estimated",
+			Received: int64(len(testdb.JourneyEdge())), Accepted: n, Newest: testdb.JourneyDay.Add(13 * time.Hour)})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Positions were saved at the database's now(); the journey's clock is fixed, so move them onto it.
 	if _, err := db.Store.Write.Exec(ctx, `UPDATE tide.source_state SET last_success_at = $1, last_attempt_at = $1, counters_since = $2`,
 		testdb.JourneyNow.Add(-30*time.Second), testdb.JourneyDay); err != nil {

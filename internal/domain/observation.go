@@ -29,8 +29,11 @@ const (
 	SourceBlackbox = "blackbox"
 	SourceAccess   = "cloudflare_access"
 	SourceSecurity = "cloudflare_security"
-	SourceLogpush  = "cloudflare_logpush"
+	SourceEdge     = "cloudflare_edge"
 )
+
+// UARules is the version of the User-Agent rules; an observation classified before them has 0.
+const UARules = 1
 
 // Observation is one normalized fact from one source: safe typed fields only, never a raw payload.
 type Observation struct {
@@ -64,9 +67,11 @@ type Observation struct {
 	Referrer         string // origin plus cleaned path, never query or userinfo
 	RedirectLocation string
 	RayID            string
-	UAClass          string
+	UAClass          string // the traffic class
+	UAToken          string // an automated client's product name
 	UABrowser        string
 	UAOS             string
+	UAVersion        int16 // UARules when classified from a User-Agent here, 0 before
 	Country          string
 
 	IP    netip.Addr
@@ -95,6 +100,12 @@ type Observation struct {
 	AttrsDropped  bool
 	Legacy        bool
 	Excluded      string // why it's kept out of visitor statistics, or empty
+}
+
+// SetClient classifies a User-Agent into o; the string itself isn't kept.
+func (o *Observation) SetClient(ua string) {
+	c := ParseUserAgent(ua)
+	o.UAClass, o.UAToken, o.UABrowser, o.UAOS, o.UAVersion = c.Class, c.Token, c.Browser, c.OS, UARules
 }
 
 // Int returns a pointer, for optional fields.

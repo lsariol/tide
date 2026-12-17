@@ -8,6 +8,7 @@
       "sources": [
         {
           "capability": "full_within_scope",
+          "caught_up_at": "2026-03-02T14:59:55Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T14:00:00Z",
           "note": "origin requests and events the services log, within Blackbox's retention",
@@ -17,6 +18,7 @@
         },
         {
           "capability": "observed",
+          "caught_up_at": "2026-03-02T14:59:00Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T12:40:00Z",
           "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
@@ -26,6 +28,7 @@
         },
         {
           "capability": "sampled",
+          "caught_up_at": "2026-03-02T14:58:00Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T12:12:00Z",
           "note": "sampled security actions: each stands for sample_interval events",
@@ -34,13 +37,14 @@
           "state": "ok"
         },
         {
-          "capability": "disabled",
-          "last_success_at": null,
-          "newest_event_at": null,
-          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
-          "partition": "http_requests",
-          "source": "cloudflare_logpush",
-          "state": "disabled"
+          "capability": "estimated",
+          "caught_up_at": "2026-03-02T15:00:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T13:00:00Z",
+          "note": "every request Cloudflare served, estimated from samples; kept apart from origin counts",
+          "partition": "zone-test",
+          "source": "cloudflare_edge",
+          "state": "ok"
         }
       ],
       "state": "partial"
@@ -48,6 +52,7 @@
     "data": {
       "items": [
         {
+          "agent": null,
           "ended_at": "2026-03-02T14:00:00Z",
           "entry": {
             "host": "personal.example.com",
@@ -67,12 +72,71 @@
             "personal-site"
           ],
           "referrer": null,
+          "referrer_ai_service": null,
           "returning": true,
           "started_at": "2026-03-02T14:00:00Z",
+          "traffic_class": "browser",
           "visitor_id": "307e7f1b1c824354f6883bd4bb2feded",
           "visitor_label": "Visitor #307E…"
         },
         {
+          "agent": null,
+          "ended_at": "2026-03-02T13:40:00Z",
+          "entry": {
+            "host": "www.example.com",
+            "path": "/docs",
+            "project": "example-site"
+          },
+          "events": 1,
+          "exit": {
+            "host": "www.example.com",
+            "path": "/docs",
+            "project": "example-site"
+          },
+          "id": "1299bfa300d9e8ce258cde767dde9860",
+          "observed_duration_s": 0,
+          "page_views": 0,
+          "projects": [
+            "example-site"
+          ],
+          "referrer": null,
+          "referrer_ai_service": null,
+          "returning": false,
+          "started_at": "2026-03-02T13:40:00Z",
+          "traffic_class": "automated",
+          "visitor_id": "b3223dc2d2962d2fc4923f4d6604e89c",
+          "visitor_label": "Visitor #B322…"
+        },
+        {
+          "agent": null,
+          "ended_at": "2026-03-02T13:30:00Z",
+          "entry": {
+            "host": "www.example.com",
+            "path": "/guide",
+            "project": "example-site"
+          },
+          "events": 1,
+          "exit": {
+            "host": "www.example.com",
+            "path": "/guide",
+            "project": "example-site"
+          },
+          "id": "c11692d152e393536e0b3169dc2f102f",
+          "observed_duration_s": 0,
+          "page_views": 1,
+          "projects": [
+            "example-site"
+          ],
+          "referrer": "https://chatgpt.com/",
+          "referrer_ai_service": "chatgpt",
+          "returning": false,
+          "started_at": "2026-03-02T13:30:00Z",
+          "traffic_class": "browser",
+          "visitor_id": "d9119a6aefdab2d02533a6a369701a12",
+          "visitor_label": "Visitor #D911…"
+        },
+        {
+          "agent": null,
           "ended_at": "2026-03-02T13:02:00Z",
           "entry": {
             "host": "www.example.com",
@@ -92,37 +156,127 @@
             "example-site"
           ],
           "referrer": "https://search.example.net/results",
+          "referrer_ai_service": null,
           "returning": false,
           "started_at": "2026-03-02T13:00:00Z",
+          "traffic_class": "browser",
           "visitor_id": "3bb397ead49706fabf1cf040e575cb32",
           "visitor_label": "Visitor #3BB3…"
         },
         {
-          "ended_at": "2026-03-02T12:42:00Z",
+          "agent": null,
+          "ended_at": "2026-03-02T12:41:30Z",
           "entry": {
             "host": "www.example.com",
             "path": "/docs",
             "project": "example-site"
           },
-          "events": 4,
+          "events": 3,
+          "exit": {
+            "host": "www.example.com",
+            "path": "/docs",
+            "project": "example-site"
+          },
+          "id": "ca0e7e01721ca00644cb4e1a3b3da289",
+          "observed_duration_s": 90,
+          "page_views": 1,
+          "projects": [
+            "example-site"
+          ],
+          "referrer": null,
+          "referrer_ai_service": null,
+          "returning": false,
+          "started_at": "2026-03-02T12:40:00Z",
+          "traffic_class": "browser",
+          "visitor_id": "f1d28f32b4b1af172a94d5910a0f0219",
+          "visitor_label": "Visitor #F1D2…"
+        },
+        {
+          "agent": "gptbot",
+          "ended_at": "2026-03-02T12:18:00Z",
+          "entry": {
+            "host": "www.example.com",
+            "path": "/",
+            "project": "example-site"
+          },
+          "events": 1,
+          "exit": {
+            "host": "www.example.com",
+            "path": "/",
+            "project": "example-site"
+          },
+          "id": "67d8654b3de17b4c317e6beaf3b4af1b",
+          "observed_duration_s": 0,
+          "page_views": 1,
+          "projects": [
+            "example-site"
+          ],
+          "referrer": null,
+          "referrer_ai_service": null,
+          "returning": false,
+          "started_at": "2026-03-02T12:18:00Z",
+          "traffic_class": "automated",
+          "visitor_id": "b1172004e1760911037955ca98d523a1",
+          "visitor_label": "Visitor #B117…"
+        },
+        {
+          "agent": "gptbot",
+          "ended_at": "2026-03-02T12:15:10Z",
+          "entry": {
+            "host": "www.example.com",
+            "path": "/docs",
+            "project": "example-site"
+          },
+          "events": 3,
           "exit": {
             "host": "www.example.com",
             "path": "/guide",
             "project": "example-site"
           },
-          "id": "ca0e7e01721ca00644cb4e1a3b3da289",
-          "observed_duration_s": 120,
+          "id": "f9e3bb52f62f0551a3e21313ac261dc0",
+          "observed_duration_s": 10,
           "page_views": 2,
           "projects": [
             "example-site"
           ],
           "referrer": null,
+          "referrer_ai_service": null,
           "returning": false,
-          "started_at": "2026-03-02T12:40:00Z",
-          "visitor_id": "f1d28f32b4b1af172a94d5910a0f0219",
-          "visitor_label": "Visitor #F1D2…"
+          "started_at": "2026-03-02T12:15:00Z",
+          "traffic_class": "automated",
+          "visitor_id": "9dcd837022ed048cef09eb361a19ae28",
+          "visitor_label": "Visitor #9DCD…"
         },
         {
+          "agent": "curl",
+          "ended_at": "2026-03-02T12:04:00Z",
+          "entry": {
+            "host": "personal.example.com",
+            "path": "/api/status",
+            "project": "personal-site"
+          },
+          "events": 1,
+          "exit": {
+            "host": "personal.example.com",
+            "path": "/api/status",
+            "project": "personal-site"
+          },
+          "id": "8b81b6e4ea0ddf0d7b41ed1cf196d570",
+          "observed_duration_s": 0,
+          "page_views": 0,
+          "projects": [
+            "personal-site"
+          ],
+          "referrer": null,
+          "referrer_ai_service": null,
+          "returning": false,
+          "started_at": "2026-03-02T12:04:00Z",
+          "traffic_class": "automated",
+          "visitor_id": "307e7f1b1c824354f6883bd4bb2feded",
+          "visitor_label": "Visitor #307E…"
+        },
+        {
+          "agent": null,
           "ended_at": "2026-03-02T12:33:00Z",
           "entry": {
             "host": "personal.example.com",
@@ -144,8 +298,10 @@
             "status-site"
           ],
           "referrer": null,
+          "referrer_ai_service": null,
           "returning": false,
           "started_at": "2026-03-02T12:00:00Z",
+          "traffic_class": "browser",
           "visitor_id": "307e7f1b1c824354f6883bd4bb2feded",
           "visitor_label": "Visitor #307E…"
         }
@@ -157,7 +313,7 @@
       "from": "2026-03-02T00:00:00Z",
       "to": "2026-03-03T00:00:00Z"
     },
-    "schema_version": 1
+    "schema_version": 2
   },
   "status": 200
 }

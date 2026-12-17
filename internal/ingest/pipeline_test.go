@@ -8,7 +8,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -25,12 +28,13 @@ import (
 	"github.com/lsariol/tide/internal/testdb"
 )
 
-// cfMock is a mock Cloudflare API holding the journey's Access and security events.
+// cfMock is a mock Cloudflare API holding the journey's Access events, security events and edge estimates.
 type cfMock struct {
 	*httptest.Server
 	mu       sync.Mutex
 	access   []cloudflare.AccessEvent
 	security []cloudflare.SecurityEvent
+	edge     []cloudflare.EdgeGroup
 	// fail answers the next n requests with status (and Retry-After for 429).
 	failStatus int
 	failCount  int
@@ -39,8 +43,8 @@ type cfMock struct {
 	calls      atomic.Int64
 }
 
-func newCFMock(access []cloudflare.AccessEvent, security []cloudflare.SecurityEvent) *cfMock {
-	m := &cfMock{access: access, security: security}
+func newCFMock(access []cloudflare.AccessEvent, security []cloudflare.SecurityEvent, edge []cloudflare.EdgeGroup) *cfMock {
+	m := &cfMock{access: access, security: security, edge: edge}
 	m.Server = httptest.NewServer(http.HandlerFunc(m.serve))
 	return m
 }
@@ -81,6 +85,7 @@ func (m *cfMock) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "errors": []any{}, "result": in[lo:hi]})
 	case "/graphql":
 		var body struct {
+			Query     string `json:"query"`
 			Variables struct {
 				Limit  int `json:"limit"`
 				Filter struct {
@@ -92,6 +97,10 @@ func (m *cfMock) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		from, _ := time.Parse(time.RFC3339, body.Variables.Filter.Geq)
 		to, _ := time.Parse(time.RFC3339, body.Variables.Filter.Lt)
+		if strings.Contains(body.Query, "httpRequestsAdaptiveGroups") {
+			m.serveEdge(w, from, to, body.Variables.Limit, strings.Contains(body.Query, "clientRequestPath"))
+			return
+		}
 		out := []cloudflare.SecurityEvent{}
 		for _, e := range m.security {
 			if !e.Datetime.Before(from) && e.Datetime.Before(to) && len(out) < body.Variables.Limit {
@@ -103,6 +112,53 @@ func (m *cfMock) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(404)
 	}
+}
+
+// serveEdge answers an edge query: the groups in [from, to), merged by everything but the path
+// when paths aren't asked for, largest first, up to limit.
+func (m *cfMock) serveEdge(w http.ResponseWriter, from, to time.Time, limit int, paths bool) {
+	m.mu.Lock()
+	type key struct {
+		hour                  time.Time
+		host, ua, path, cache string
+		status                int
+	}
+	sums := map[key]*cloudflare.EdgeGroup{}
+	var order []key
+	for _, g := range m.edge {
+		if g.Hour.Before(from) || !g.Hour.Before(to) {
+			continue
+		}
+		k := key{g.Hour, g.Host, g.UserAgent, g.Path, g.CacheStatus, g.Status}
+		if !paths {
+			k.path = ""
+		}
+		if s, ok := sums[k]; ok {
+			s.Count, s.Bytes = s.Count+g.Count, s.Bytes+g.Bytes
+			continue
+		}
+		c := g
+		sums[k] = &c
+		order = append(order, k)
+	}
+	m.mu.Unlock()
+	sort.SliceStable(order, func(i, j int) bool { return sums[order[i]].Count > sums[order[j]].Count })
+	out := []any{}
+	for _, k := range order {
+		if len(out) == limit {
+			break
+		}
+		g := sums[k]
+		dims := map[string]any{"datetimeHour": g.Hour.Format(time.RFC3339), "clientRequestHTTPHost": g.Host, "userAgent": g.UserAgent,
+			"edgeResponseStatus": g.Status, "cacheStatus": g.CacheStatus}
+		if paths {
+			dims["clientRequestPath"] = g.Path
+		}
+		out = append(out, map[string]any{"count": g.Count, "avg": map[string]any{"sampleInterval": g.SampleInterval},
+			"sum": map[string]any{"edgeResponseBytes": g.Bytes}, "dimensions": dims})
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"viewer": map[string]any{
+		"zones": []any{map[string]any{"httpRequestsAdaptiveGroups": out}}}}})
 }
 
 type harness struct {
@@ -126,7 +182,7 @@ func newHarness(t *testing.T, settings string) *harness {
 	h := &harness{db: db, cfg: &cfg}
 	h.feed = testdb.NewFeedServer(testdb.JourneyFeed(), testdb.JourneyEpoch)
 	t.Cleanup(h.feed.Close)
-	h.cf = newCFMock(testdb.JourneyAccess(), testdb.JourneySecurity())
+	h.cf = newCFMock(testdb.JourneyAccess(), testdb.JourneySecurity(), testdb.JourneyEdge())
 	t.Cleanup(h.cf.Close)
 	h.cfg.Cloudflare.APIBase = h.cf.URL
 	lease, ok, err := store.AcquireLease(context.Background(), db.AppURL, "test")
@@ -140,12 +196,14 @@ func newHarness(t *testing.T, settings string) *harness {
 	}
 	h.runner = &Runner{Cfg: h.cfg, Store: db.Store, Proc: NewProcessor(h.cfg, testdb.JourneyKey), Norm: NewNormalizer(h.cfg),
 		Health: health.New(testdb.JourneyNow), Log: quietLog(), Now: func() time.Time { return testdb.JourneyNow }, Generation: lease.Generation}
+	h.runner.Proc.SetRanges(domain.Ranges{"openai-gptbot": {netip.MustParsePrefix(testdb.JourneyRanges)}})
 	return h
 }
 
 func (h *harness) sources() Sources {
 	return Sources{Blackbox: blackbox.New(h.feed.URL, "tide-test-token-0123456789-0123456789"),
-		Access: cloudflare.New(h.cf.URL, "cf-access-token"), Security: cloudflare.New(h.cf.URL, "cf-analytics-token")}
+		Access: cloudflare.New(h.cf.URL, "cf-access-token"), Security: cloudflare.New(h.cf.URL, "cf-analytics-token"),
+		Edge: cloudflare.New(h.cf.URL, "cf-analytics-token")}
 }
 
 // runUntil runs the workers until done reports true, or fails the test after a timeout.
@@ -184,39 +242,17 @@ func (h *harness) caughtUp(t *testing.T) func() bool {
 		bb := h.state(t, domain.SourceBlackbox, "feed")
 		ac := h.state(t, domain.SourceAccess, "account")
 		sc := h.state(t, domain.SourceSecurity, "zone-test")
+		ed := h.state(t, domain.SourceEdge, "zone-test")
 		return bb.Cursor == h.feed.Final() && ac.WindowEnd != nil && ac.WindowEnd.Equal(testdb.JourneyNow.Add(-time.Minute)) &&
-			sc.WindowEnd != nil && sc.WindowEnd.Equal(testdb.JourneyNow.Add(-2*time.Minute))
+			sc.WindowEnd != nil && sc.WindowEnd.Equal(testdb.JourneyNow.Add(-2*time.Minute)) &&
+			ed.WindowEnd != nil && ed.WindowEnd.Equal(testdb.JourneyNow)
 	}
-}
-
-// applyLogpush feeds the edge's lines through the processor, as a receiver would.
-func (h *harness) applyLogpush(t *testing.T, lines []cloudflare.LogpushRequest) Result {
-	t.Helper()
-	var obs []domain.Observation
-	for _, l := range lines {
-		o, v, reason := h.runner.Norm.Logpush("zone-test", l)
-		if v != Accepted {
-			t.Fatalf("logpush: %s", reason)
-		}
-		obs = append(obs, o)
-	}
-	var res Result
-	err := h.db.Store.InBatch(context.Background(), h.runner.Generation, func(tx pgx.Tx) error {
-		var err error
-		res, err = h.runner.Proc.Apply(context.Background(), tx, obs)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
 }
 
 func journey(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, testdb.JourneySettings)
 	h.runUntil(t, h.sources(), h.caughtUp(t))
-	h.applyLogpush(t, testdb.JourneyLogpush())
 	return h
 }
 
@@ -239,9 +275,10 @@ func snapshot(t *testing.T, h *harness) string {
 	t.Helper()
 	rows, err := h.db.Store.Write.Query(context.Background(), `SELECT
 		(SELECT json_agg(e ORDER BY e.id) FROM (SELECT id, kind, occurred_at, project_id, host, path, visitor_id, session_id,
-		   is_page_view, meaningful, merge_state, excluded, related_event_id FROM tide.events) e)::text,
+		   is_page_view, meaningful, excluded, related_event_id, ua_class, agent_id, agent_verification, referrer_service
+		   FROM tide.events) e)::text,
 		(SELECT json_agg(s ORDER BY s.id) FROM (SELECT id, visitor_id, started_at, ended_at, events, page_views, entry_path, exit_path,
-		   projects, is_returning FROM tide.sessions) s)::text,
+		   projects, is_returning, client_group, traffic_class, agent_id, referrer_service FROM tide.sessions) s)::text,
 		(SELECT json_agg(v ORDER BY v.id) FROM (SELECT id, epoch, first_seen, last_seen, events, page_views, sessions FROM tide.visitors) v)::text`)
 	if err != nil {
 		t.Fatal(err)
@@ -263,28 +300,44 @@ func snapshot(t *testing.T, h *harness) string {
 
 func TestJourneyCounts(t *testing.T) {
 	h := journey(t)
-	A, B, C := visitorOf(testdb.IPA), visitorOf(testdb.IPB), visitorOf(testdb.IPC)
+	A, B, C, D := visitorOf(testdb.IPA), visitorOf(testdb.IPB), visitorOf(testdb.IPC), visitorOf(testdb.IPD)
+	GPT, Fake, Bot := visitorOf(testdb.IPGPT), visitorOf(testdb.IPFake), visitorOf(testdb.IPBot)
 
 	checks := []struct {
 		name string
 		q    string
 		want int64
 	}{
-		{"observations", `SELECT count(*) FROM tide.observations`, 18 + 2 + 1 + 2},
-		{"events", `SELECT count(*) FROM tide.events`, 22},
-		{"canonical requests", `SELECT count(*) FROM tide.events WHERE kind = 'http' AND excluded IS NULL`, 16},
+		{"observations", `SELECT count(*) FROM tide.observations`, 25 + 2 + 1},
+		{"events", `SELECT count(*) FROM tide.events`, 28},
+		{"canonical requests", `SELECT count(*) FROM tide.events WHERE kind = 'http' AND excluded IS NULL`, 22},
 		{"excluded requests", `SELECT count(*) FROM tide.events WHERE kind = 'http' AND excluded IS NOT NULL`, 2},
-		{"page views", `SELECT count(*) FROM tide.events WHERE is_page_view`, 12},
+		{"page views", `SELECT count(*) FROM tide.events WHERE is_page_view`, 15},
 		{"legacy page views", `SELECT count(*) FROM tide.events WHERE is_page_view AND page_view_basis = 'legacy_path'`, 1},
-		{"merged", `SELECT count(*) FROM tide.events WHERE merge_state = 'merged' AND has_edge AND has_origin`, 1},
-		{"edge only", `SELECT count(*) FROM tide.events WHERE has_edge AND NOT has_origin AND kind = 'http'`, 1},
+		{"one observation per event", `SELECT count(*) FROM tide.events WHERE merge_state <> 'single' OR ip_conflict`, 0},
 		{"auth", `SELECT count(*) FROM tide.events WHERE kind = 'auth'`, 2},
 		{"security", `SELECT count(*) FROM tide.events WHERE kind = 'security' AND sampled AND sample_interval = 10`, 1},
 		{"custom", `SELECT count(*) FROM tide.events WHERE kind = 'custom'`, 1},
-		{"visitors", `SELECT count(*) FROM tide.visitors`, 3},
-		{"sessions", `SELECT count(*) FROM tide.sessions`, 4},
+		{"visitors", `SELECT count(*) FROM tide.visitors`, 7},
+		{"sessions", `SELECT count(*) FROM tide.sessions`, 9},
 		{"unassociated canonical", `SELECT count(*) FROM tide.events WHERE kind = 'http' AND excluded IS NULL AND visitor_id IS NULL`, 1},
 		{"no event without a session but the unassociated", `SELECT count(*) FROM tide.events WHERE visitor_id IS NOT NULL AND session_id IS NULL`, 0},
+		// Traffic classes: the browsers, and six automated requests.
+		{"automated", `SELECT count(*) FROM tide.events WHERE excluded IS NULL AND ua_class = 'automated'`, 6},
+		{"browser", `SELECT count(*) FROM tide.events WHERE kind = 'http' AND excluded IS NULL AND ua_class = 'browser'`, 15},
+		{"historical line", `SELECT count(*) FROM tide.events WHERE legacy AND ua_class = 'unknown' AND client_basis = 'none'`, 1},
+		{"read from the User-Agent", `SELECT count(*) FROM tide.events WHERE kind = 'http' AND client_basis = 'user_agent'`, 23},
+		{"verified GPTBot", `SELECT count(*) FROM tide.events WHERE agent_id = 'gptbot' AND agent_verification = 'verified'`, 3},
+		{"impersonated GPTBot", `SELECT count(*) FROM tide.events WHERE agent_id = 'gptbot' AND agent_verification = 'failed'`, 1},
+		{"curl", `SELECT count(*) FROM tide.events WHERE agent_id = 'curl' AND agent_category = 'http_client' AND agent_verification = 'unverified'`, 1},
+		{"unnamed crawler", `SELECT count(*) FROM tide.events WHERE agent_id IS NULL AND agent_token = 'ExampleBot' AND agent_category = 'other_bot'`, 1},
+		{"no token on browsers", `SELECT count(*) FROM tide.events WHERE ua_class <> 'automated' AND agent_token IS NOT NULL`, 0},
+		{"AI referral", `SELECT count(*) FROM tide.events WHERE referrer_service = 'chatgpt'`, 1},
+		{"AI referral session", `SELECT count(*) FROM tide.sessions WHERE referrer_service = 'chatgpt' AND client_group = 'h'`, 1},
+		{"automated sessions", `SELECT count(*) FROM tide.sessions WHERE traffic_class = 'automated' AND client_group LIKE 'a:%'`, 4},
+		{"the visitor's client is its browser", `SELECT count(*) FROM tide.visitors WHERE ua_class = 'browser' AND ua_browser = 'firefox'`, 1},
+		// GPTBot's two /docs groups differ only by query string, which isn't kept: one row.
+		{"edge rows", `SELECT count(*) FROM tide.edge_traffic`, 8},
 	}
 	for _, c := range checks {
 		if got := scalar[int64](t, h, c.q); got != c.want {
@@ -301,7 +354,7 @@ func TestJourneyCounts(t *testing.T) {
 		startHH, startMM int
 	}
 	rows, err := h.db.Store.Write.Query(context.Background(), `SELECT visitor_id, events, page_views, entry_path, exit_path, projects, is_returning, started_at
-		FROM tide.sessions ORDER BY started_at`)
+		FROM tide.sessions ORDER BY started_at, id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,8 +373,15 @@ func TestJourneyCounts(t *testing.T) {
 		// 12:00–12:33: three sites, the late 12:05 page, the Access denial, the custom event, and context
 		// (stylesheet, heartbeat, sampled security action); 12:33 joins on the same page after 20 minutes.
 		{A, 12, 6, "/", "/", []string{"example-site", "personal-site", "status-site"}, false, 12, 0},
-		{B, 4, 2, "/docs", "/guide", []string{"example-site"}, false, 12, 40},
+		// The script on A's address is its own session, inside A's, and takes nothing from it.
+		{A, 1, 0, "/api/status", "/api/status", []string{"personal-site"}, false, 12, 4},
+		// GPTBot's pages, with robots.txt as context.
+		{GPT, 3, 2, "/docs", "/guide", []string{"example-site"}, false, 12, 15},
+		{Fake, 1, 1, "/", "/", []string{"example-site"}, false, 12, 18},
+		{B, 3, 1, "/docs", "/docs", []string{"example-site"}, false, 12, 40},
 		{C, 2, 2, "/", "/docs", []string{"example-site"}, false, 13, 0},
+		{D, 1, 1, "/guide", "/guide", []string{"example-site"}, false, 13, 30},
+		{Bot, 1, 0, "/docs", "/docs", []string{"example-site"}, false, 13, 40},
 		{A, 1, 1, "/", "/", []string{"personal-site"}, true, 14, 0},
 	}
 	if len(got) != len(want) {
@@ -346,17 +406,6 @@ func TestJourneyCounts(t *testing.T) {
 	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events WHERE legacy AND visitor_id IS NULL AND ip_trust = 1`); n != 1 {
 		t.Errorf("legacy trust: %d", n)
 	}
-	// The merged request keeps the edge's status and bytes, the origin's timing and route.
-	var hasEdge, hasOrigin bool
-	var dur, edgeBytes int64
-	var srcs []string
-	if err := h.db.Store.Write.QueryRow(context.Background(), `SELECT has_edge, has_origin, duration_ms, edge_bytes, sources FROM tide.events
-		WHERE ray_id = '8c3f0b1e2a4d5f6e'`).Scan(&hasEdge, &hasOrigin, &dur, &edgeBytes, &srcs); err != nil {
-		t.Fatal(err)
-	}
-	if !hasEdge || !hasOrigin || dur != 4 || edgeBytes != 2300 || len(srcs) != 2 {
-		t.Errorf("merge: %v %v %d %d %v", hasEdge, hasOrigin, dur, edgeBytes, srcs)
-	}
 	// The referrer is stored without its query.
 	if r := scalar[string](t, h, `SELECT referrer FROM tide.events WHERE ray_id = '8c3f0b1e2a4d5f6e'`); r != "https://personal.example.com/about" {
 		t.Errorf("referrer %q", r)
@@ -372,7 +421,7 @@ func TestJourneyCounts(t *testing.T) {
 		WHERE source = 'blackbox' AND partition = 'feed'`).Scan(&recv, &acc, &ign, &mal, &lost); err != nil {
 		t.Fatal(err)
 	}
-	if recv != 22 || acc != 18 || ign != 3 || mal != 1 || lost != 1 {
+	if recv != 29 || acc != 25 || ign != 3 || mal != 1 || lost != 1 {
 		t.Errorf("feed counters: received %d accepted %d ignored %d malformed %d attrs_lost %d", recv, acc, ign, mal, lost)
 	}
 	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.gaps`); n != 0 {
@@ -391,13 +440,10 @@ func TestReplayIsIdempotent(t *testing.T) {
 	h.runUntil(t, Sources{Blackbox: h.sources().Blackbox}, func() bool {
 		return h.state(t, domain.SourceBlackbox, "feed").Cursor == h.feed.Final() && h.feed.Calls > calls+2
 	})
-	if res := h.applyLogpush(t, testdb.JourneyLogpush()); res.Accepted != 0 || res.Deduplicated != 2 {
-		t.Errorf("logpush replay: %+v", res)
-	}
 	if after := snapshot(t, h); after != before {
 		t.Errorf("a replay changed derived data:\nbefore %s\nafter  %s", before, after)
 	}
-	if n := scalar[int64](t, h, `SELECT deduplicated FROM tide.source_state WHERE source = 'blackbox' AND partition = 'feed'`); n != 18 {
+	if n := scalar[int64](t, h, `SELECT deduplicated FROM tide.source_state WHERE source = 'blackbox' AND partition = 'feed'`); n != 25 {
 		t.Errorf("deduplicated %d", n)
 	}
 }
@@ -427,8 +473,8 @@ func TestEpochResetDeduplicates(t *testing.T) {
 	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.gaps WHERE source = 'blackbox' AND kind = 'epoch_reset'`); n != 1 {
 		t.Errorf("epoch gap: %d", n)
 	}
-	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events`); n != 23 {
-		t.Errorf("events after the restore: %d, want 22 + 1", n)
+	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events`); n != 29 {
+		t.Errorf("events after the restore: %d, want 28 + 1", n)
 	}
 	_ = before
 }
@@ -502,7 +548,7 @@ func TestWorkerIsolation(t *testing.T) {
 	if ac.WindowEnd != nil || ac.LastError == "" {
 		t.Errorf("access state %+v", ac)
 	}
-	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events WHERE kind = 'http'`); n != 17 {
+	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events WHERE kind = 'http'`); n != 24 {
 		t.Errorf("the feed stalled behind a failing source: %d http events", n)
 	}
 	var note string
@@ -574,7 +620,7 @@ func TestDatabaseOutage(t *testing.T) {
 	if err := <-errc; err != nil {
 		t.Fatal(err)
 	}
-	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events WHERE kind = 'http'`); n != 17 {
+	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events WHERE kind = 'http'`); n != 24 {
 		t.Errorf("%d http events after the outage", n)
 	}
 }
@@ -738,7 +784,7 @@ func TestReaderCannotReadAddresses(t *testing.T) {
 	if _, err := h.db.Store.Read.Exec(ctx, `DELETE FROM tide.events`); err == nil {
 		t.Fatal("tide_reader deleted")
 	}
-	if err := h.db.Store.Read.QueryRow(ctx, `SELECT count(*) FROM tide.events`).Scan(&n); err != nil || n != 22 {
+	if err := h.db.Store.Read.QueryRow(ctx, `SELECT count(*) FROM tide.events`).Scan(&n); err != nil || n != 28 {
 		t.Fatalf("reader: %d %v", n, err)
 	}
 	// No IP is stored anywhere but the two address tables.

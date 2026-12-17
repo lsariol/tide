@@ -6,6 +6,7 @@
       "sources": [
         {
           "capability": "full_within_scope",
+          "caught_up_at": "2026-03-02T14:59:55Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T14:00:00Z",
           "note": "origin requests and events the services log, within Blackbox's retention",
@@ -15,6 +16,7 @@
         },
         {
           "capability": "observed",
+          "caught_up_at": "2026-03-02T14:59:00Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T12:40:00Z",
           "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
@@ -24,6 +26,7 @@
         },
         {
           "capability": "sampled",
+          "caught_up_at": "2026-03-02T14:58:00Z",
           "last_success_at": "2026-03-02T14:59:30Z",
           "newest_event_at": "2026-03-02T12:12:00Z",
           "note": "sampled security actions: each stands for sample_interval events",
@@ -32,36 +35,39 @@
           "state": "ok"
         },
         {
-          "capability": "disabled",
-          "last_success_at": null,
-          "newest_event_at": null,
-          "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
-          "partition": "http_requests",
-          "source": "cloudflare_logpush",
-          "state": "disabled"
+          "capability": "estimated",
+          "caught_up_at": "2026-03-02T15:00:00Z",
+          "last_success_at": "2026-03-02T14:59:30Z",
+          "newest_event_at": "2026-03-02T13:00:00Z",
+          "note": "every request Cloudflare served, estimated from samples; kept apart from origin counts",
+          "partition": "zone-test",
+          "source": "cloudflare_edge",
+          "state": "ok"
         }
       ],
       "state": "complete_within_observed_scope"
     },
     "data": [
       {
+        "backfill": null,
         "capability": "full_within_scope",
+        "caught_up_at": "2026-03-02T14:59:55Z",
         "consecutive_failures": 0,
         "coverage": "complete_within_retention",
+        "delay_seconds": 5,
         "durable": {
-          "accepted": 18,
+          "accepted": 25,
           "attrs_lost": 0,
           "batches": 3,
           "deduplicated": 0,
           "failures": 0,
           "ignored": 3,
           "malformed": 1,
-          "received": 22,
+          "received": 29,
           "since": "2026-03-02T00:00:00Z",
           "suppressed": 0
         },
         "epoch": "3f0c9a52-7d1e-4b8a-9c2f-5e6d7a8b9c0d",
-        "lag_seconds": 3600,
         "last_attempt_at": "2026-03-02T14:59:30Z",
         "last_batch_ms": 3,
         "last_error": "",
@@ -70,15 +76,20 @@
         "newest_event_at": "2026-03-02T14:00:00Z",
         "note": "origin requests and events the services log, within Blackbox's retention",
         "partition": "feed",
+        "position_at": "2026-03-02T14:59:55Z",
         "runtime": null,
+        "seconds_since_newest_event": 3600,
         "source": "blackbox",
         "state": "ok",
         "window_end": null
       },
       {
+        "backfill": null,
         "capability": "observed",
+        "caught_up_at": "2026-03-02T14:59:00Z",
         "consecutive_failures": 0,
         "coverage": "observed",
+        "delay_seconds": 60,
         "durable": {
           "accepted": 2,
           "attrs_lost": 0,
@@ -92,7 +103,6 @@
           "suppressed": 0
         },
         "epoch": null,
-        "lag_seconds": 8400,
         "last_attempt_at": "2026-03-02T14:59:30Z",
         "last_batch_ms": 3,
         "last_error": "",
@@ -101,15 +111,20 @@
         "newest_event_at": "2026-03-02T12:40:00Z",
         "note": "Access sign-in decisions; Cloudflare doesn't state this log's retention",
         "partition": "account",
+        "position_at": "2026-03-02T14:59:00Z",
         "runtime": null,
+        "seconds_since_newest_event": 8400,
         "source": "cloudflare_access",
         "state": "ok",
         "window_end": "2026-03-02T14:59:00Z"
       },
       {
+        "backfill": null,
         "capability": "sampled",
+        "caught_up_at": "2026-03-02T14:58:00Z",
         "consecutive_failures": 0,
         "coverage": "sampled",
+        "delay_seconds": 120,
         "durable": {
           "accepted": 1,
           "attrs_lost": 0,
@@ -123,7 +138,6 @@
           "suppressed": 0
         },
         "epoch": null,
-        "lag_seconds": 10080,
         "last_attempt_at": "2026-03-02T14:59:30Z",
         "last_batch_ms": 3,
         "last_error": "",
@@ -132,15 +146,97 @@
         "newest_event_at": "2026-03-02T12:12:00Z",
         "note": "sampled security actions: each stands for sample_interval events",
         "partition": "zone-test",
+        "position_at": "2026-03-02T14:58:00Z",
         "runtime": null,
+        "seconds_since_newest_event": 10080,
         "source": "cloudflare_security",
         "state": "ok",
         "window_end": "2026-03-02T14:58:00Z"
       },
       {
-        "capability": "disabled",
+        "backfill": {
+          "completed_at": "2026-03-02T15:00:00Z",
+          "from": "2026-03-02T11:00:00Z",
+          "position": "2026-03-02T15:00:00Z",
+          "progress": 1,
+          "state": "complete",
+          "to": "2026-03-02T15:00:00Z"
+        },
+        "capability": "estimated",
+        "caught_up_at": "2026-03-02T15:00:00Z",
+        "consecutive_failures": 0,
+        "coverage": "estimated",
+        "delay_seconds": 0,
+        "durable": {
+          "accepted": 8,
+          "attrs_lost": 0,
+          "batches": 1,
+          "deduplicated": 0,
+          "failures": 0,
+          "ignored": 0,
+          "malformed": 0,
+          "received": 9,
+          "since": "2026-03-02T00:00:00Z",
+          "suppressed": 0
+        },
+        "epoch": null,
+        "last_attempt_at": "2026-03-02T14:59:30Z",
+        "last_batch_ms": 3,
+        "last_error": "",
+        "last_error_at": null,
+        "last_success_at": "2026-03-02T14:59:30Z",
+        "newest_event_at": "2026-03-02T13:00:00Z",
+        "note": "every request Cloudflare served, estimated from samples; kept apart from origin counts",
+        "partition": "zone-test",
+        "position_at": "2026-03-02T15:00:00Z",
+        "runtime": null,
+        "seconds_since_newest_event": 7200,
+        "source": "cloudflare_edge",
+        "state": "ok",
+        "window_end": "2026-03-02T15:00:00Z"
+      },
+      {
+        "backfill": null,
+        "capability": "reference",
+        "caught_up_at": "2026-03-02T14:00:00Z",
+        "consecutive_failures": 0,
+        "coverage": "loaded",
+        "delay_seconds": 3600,
+        "durable": {
+          "accepted": 0,
+          "attrs_lost": 0,
+          "batches": 1,
+          "deduplicated": 0,
+          "failures": 0,
+          "ignored": 0,
+          "malformed": 0,
+          "received": 1,
+          "since": "2026-03-02T00:00:00Z",
+          "suppressed": 0
+        },
+        "epoch": null,
+        "last_attempt_at": "2026-03-02T14:59:30Z",
+        "last_batch_ms": 3,
+        "last_error": "",
+        "last_error_at": null,
+        "last_success_at": "2026-03-02T14:59:30Z",
+        "newest_event_at": null,
+        "note": "published addresses of OpenAI",
+        "partition": "openai-gptbot",
+        "position_at": "2026-03-02T14:00:00Z",
+        "runtime": null,
+        "seconds_since_newest_event": null,
+        "source": "verification",
+        "state": "ok",
+        "window_end": "2026-03-02T14:00:00Z"
+      },
+      {
+        "backfill": null,
+        "capability": "reference",
+        "caught_up_at": null,
         "consecutive_failures": 0,
         "coverage": "unknown",
+        "delay_seconds": null,
         "durable": {
           "accepted": 0,
           "attrs_lost": 0,
@@ -154,24 +250,25 @@
           "suppressed": 0
         },
         "epoch": null,
-        "lag_seconds": null,
         "last_attempt_at": null,
         "last_batch_ms": null,
         "last_error": "",
         "last_error_at": null,
         "last_success_at": null,
         "newest_event_at": null,
-        "note": "HTTP Logpush is off: no receiver until a destination and a spending cap are approved",
-        "partition": "http_requests",
+        "note": "published addresses of Anthropic",
+        "partition": "anthropic",
+        "position_at": null,
         "runtime": null,
-        "source": "cloudflare_logpush",
-        "state": "disabled",
+        "seconds_since_newest_event": null,
+        "source": "verification",
+        "state": "unknown",
         "window_end": null
       }
     ],
     "generated_at": "2026-03-02T15:00:00Z",
     "range": null,
-    "schema_version": 1
+    "schema_version": 2
   },
   "status": 200
 }

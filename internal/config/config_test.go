@@ -107,8 +107,15 @@ func TestValidateRefusals(t *testing.T) {
 		"attribute":        "events:\n  attributes: [\"User-Email\"]\n",
 		"access account":   "cloudflare:\n  access:\n    enabled: true\n",
 		"security zones":   "cloudflare:\n  security:\n    enabled: true\n",
-		"security spacing": "cloudflare:\n  security:\n    enabled: true\n    poll_interval: 10s\n    zones: [{tag: z}]\n",
+		"security spacing": "cloudflare:\n  zones: [{tag: z}]\n  security:\n    enabled: true\n    poll_interval: 10s\n",
+		"edge zones":       "cloudflare:\n  edge:\n    enabled: true\n",
+		"edge lookback":    "cloudflare:\n  zones: [{tag: z}]\n  edge:\n    enabled: true\n    lookback: 1000h\n",
+		"edge limit":       "cloudflare:\n  zones: [{tag: z}]\n  edge:\n    enabled: true\n    limit: 20000\n",
+		"zone twice":       "cloudflare:\n  zones: [{tag: z}, {tag: z}]\n",
+		"old zones":        "cloudflare:\n  security:\n    zones: [{tag: z}]\n",
 		"logpush":          "cloudflare:\n  logpush:\n    enabled: true\n",
+		"merge":            "merge:\n  tolerance: 30s\n",
+		"agents refresh":   "agents:\n  refresh_interval: 5m\n",
 		"plain http api":   "cloudflare:\n  api_base: http://api.example.com\n  account_id: a\n  access:\n    enabled: true\n",
 	}
 	for name, y := range cases {

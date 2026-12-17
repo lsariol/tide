@@ -2,7 +2,7 @@
   "body": {
     "error": {
       "code": "unknown_parameter",
-      "message": "/v1/sessions doesn't take \"host\"; it takes: from, to, project, visitor, limit, cursor"
+      "message": "/v1/sessions doesn't take \"host\"; it takes: from, to, project, visitor, traffic, agent, limit, cursor"
     }
   },
   "status": 400

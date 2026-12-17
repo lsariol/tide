@@ -22,7 +22,8 @@ func derived(t *testing.T, l *testjourney.Loaded) string {
 	var a, b, c string
 	err := l.DB.Store.Write.QueryRow(context.Background(), `SELECT
 		COALESCE((SELECT json_agg(e ORDER BY e.id) FROM (SELECT id, seq, kind, occurred_at, project_id, host, path, visitor_id, session_id,
-		   is_page_view, meaningful, merge_state, excluded, related_event_id, status, has_edge, has_origin FROM tide.events) e)::text, ''),
+		   is_page_view, meaningful, excluded, related_event_id, status, ua_class, agent_id, agent_verification, referrer_service
+		   FROM tide.events) e)::text, ''),
 		COALESCE((SELECT json_agg(s ORDER BY s.id) FROM tide.sessions s)::text, ''),
 		COALESCE((SELECT json_agg(v ORDER BY v.id) FROM (SELECT id, epoch, first_seen, last_seen, events, page_views, sessions FROM tide.visitors) v)::text, '')`).
 		Scan(&a, &b, &c)
@@ -37,12 +38,13 @@ func TestRebuildIsDeterministic(t *testing.T) {
 	ctx := context.Background()
 	before := derived(t, l)
 
-	r, err := Rebuild(ctx, l.DB.Store, l.Proc, false)
+	// A new process, as "tide rebuild" is: it verifies agents against the stored lists, not none.
+	r, err := Rebuild(ctx, l.DB.Store, ingest.NewProcessor(l.Cfg, testdb.JourneyKey), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Mode != "dry-run" || r.Observations != 23 || r.EventsBefore != 22 || r.EventsAfter != 22 || r.EventsAdded+r.EventsRemoved+r.EventsChanged != 0 ||
-		r.SessionsAdded+r.SessionsRemoved != 0 || r.VisitorsAfter != 3 {
+	if r.Mode != "dry-run" || r.Observations != 28 || r.EventsBefore != 28 || r.EventsAfter != 28 || r.EventsAdded+r.EventsRemoved+r.EventsChanged != 0 ||
+		r.SessionsAdded+r.SessionsRemoved != 0 || r.VisitorsAfter != 7 {
 		t.Errorf("dry run: %+v", r)
 	}
 	if derived(t, l) != before {
@@ -97,8 +99,8 @@ func TestForgetAndReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A's 12 events plus the legacy line with A's copied address: 14 observations, the merged request having two.
-	want := ForgetReport{Mode: "dry-run", Observations: 14, Events: 13, Visitors: 1, Sessions: 2, UnlinkedCustom: 1}
+	// A's 13 events (its script's included) plus the legacy line with A's copied address.
+	want := ForgetReport{Mode: "dry-run", Observations: 14, Events: 14, Visitors: 1, Sessions: 3, UnlinkedCustom: 1}
 	if r != want {
 		t.Errorf("dry run: %+v, want %+v", r, want)
 	}
@@ -116,9 +118,9 @@ func TestForgetAndReplay(t *testing.T) {
 		`SELECT count(*) FROM tide.visitors WHERE id = '` + a + `'`:          0,
 		`SELECT count(*) FROM tide.sessions WHERE visitor_id = '` + a + `'`:  0,
 		`SELECT count(*) FROM tide.events WHERE visitor_id = '` + a + `'`:    0,
-		`SELECT count(*) FROM tide.visitors`:                                 2,
-		`SELECT count(*) FROM tide.sessions`:                                 2,
-		`SELECT count(*) FROM tide.events`:                                   22 - 13,
+		`SELECT count(*) FROM tide.visitors`:                                 6,
+		`SELECT count(*) FROM tide.sessions`:                                 6,
+		`SELECT count(*) FROM tide.events`:                                   28 - 14,
 		// The custom event had no address of its own: it stays, linked to nobody.
 		`SELECT count(*) FROM tide.events WHERE kind = 'custom' AND visitor_id IS NULL AND related_event_id IS NULL`: 1,
 		`SELECT count(*) FROM tide.suppressions WHERE kind = 'ip'`:                                                   1,
@@ -141,10 +143,6 @@ func TestForgetAndReplay(t *testing.T) {
 				obs = append(obs, o)
 			}
 		}
-	}
-	for _, e := range testdb.JourneyLogpush() {
-		o, _, _ := l.Norm.Logpush("zone-test", e)
-		obs = append(obs, o)
 	}
 	fresh := obs[0]
 	fresh.ExternalKey, fresh.Time = "new-epoch:1", testdb.JourneyDay.Add(14*time.Hour+45*time.Minute)
@@ -264,7 +262,7 @@ func TestTakeSample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.DatabaseBytes < 1<<20 || s.Categories["events"] == 0 || s.Categories["observations"] == 0 {
+	if s.DatabaseBytes < 1<<20 || s.Categories["events"] == 0 || s.Categories["observations"] == 0 || s.Categories["edge_traffic"] == 0 {
 		t.Fatalf("sample %+v", s)
 	}
 	if _, err := TakeSample(ctx, l.DB.Store, now.Add(10*time.Minute)); err != nil {
