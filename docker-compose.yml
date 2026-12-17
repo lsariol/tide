@@ -27,7 +27,7 @@ services:
       - TIDE_DATABASE_URL=${TIDE_DATABASE_URL}
       - TIDE_DATABASE_MIGRATOR_URL=${TIDE_DATABASE_MIGRATOR_URL}
       - TIDE_DATABASE_READER_URL=${TIDE_DATABASE_READER_URL}
-      - TIDE_VISITOR_HMAC_KEY=${TIDE_VISITOR_HMAC_KEY}
+      - TIDE_VISITOR_HMAC_SECRET=${TIDE_VISITOR_HMAC_SECRET}
       - SHARED_BLACKBOX_TIDE_TOKEN=${SHARED_BLACKBOX_TIDE_TOKEN}
       # Optional: each line is added in the release that turns its consumer or source on,
       # since every ${KEY} here must exist in the secret store before a deploy.

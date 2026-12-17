@@ -51,7 +51,7 @@ const (
 	KeyBlackboxToken   = "SHARED_BLACKBOX_TIDE_TOKEN"
 	KeyVistaToken      = "SHARED_TIDE_VISTA_TOKEN"
 	KeySonarToken      = "SHARED_TIDE_SONAR_TOKEN"
-	KeyVisitorKey      = "TIDE_VISITOR_HMAC_KEY"
+	KeyVisitorKey      = "TIDE_VISITOR_HMAC_SECRET"
 	KeyCFAccessToken   = "TIDE_CLOUDFLARE_ACCESS_TOKEN"
 	KeyCFAnalyticToken = "TIDE_CLOUDFLARE_ANALYTICS_TOKEN"
 	KeyConfig          = "TIDE_CONFIG"

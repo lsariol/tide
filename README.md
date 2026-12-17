@@ -148,7 +148,7 @@ Deployment values and secrets come from the environment:
 | `TIDE_DATABASE_URL` | | Postgres connection string for `tide_app` |
 | `TIDE_DATABASE_MIGRATOR_URL` | | Postgres connection string for `tide_migrator`, which runs the migrations at start-up |
 | `TIDE_DATABASE_READER_URL` | | Postgres connection string for `tide_reader`, which the API reads with |
-| `TIDE_VISITOR_HMAC_KEY` | | The visitor key, at least 32 characters. It's a persistent identity key: keep it and back it up with the database. Changing it changes every visitor and session ID, and stops earlier `tide forget` suppressions from matching. |
+| `TIDE_VISITOR_HMAC_SECRET` | | The visitor key, at least 32 characters. It's a persistent identity key: keep it and back it up with the database. Changing it changes every visitor and session ID, and stops earlier `tide forget` suppressions from matching. |
 | `TIDE_BLACKBOX_URL` | `http://blackbox-api:3190` | Blackbox's API |
 | `SHARED_BLACKBOX_TIDE_TOKEN` | | Tide's Blackbox token, with `feed:read` and `status:read`; the feed is off while it's empty |
 | `SHARED_TIDE_VISTA_TOKEN` | | The `vista` consumer's token: `analytics:read`, `visitor:detail` and `status:read`; off while empty |
