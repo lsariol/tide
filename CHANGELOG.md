@@ -2,6 +2,14 @@
 
 All notable changes to Tide. Versions follow [semantic versioning](https://semver.org).
 
+## v0.0.1 (2026-12-17)
+
+Prepares the Cloudflare sources for production. Nothing changes in how Tide ingests, stores or serves data.
+
+### Changed
+- **The compose file passes both Cloudflare tokens**, `TIDE_CLOUDFLARE_ACCESS_TOKEN` and `TIDE_CLOUDFLARE_ANALYTICS_TOKEN`, so `tide probe` can check them and each source can be turned on in the settings without another release. Both must exist before deploying. Each source stays off until the settings file enables it.
+- **The service is labeled `com.mobasity.group: app`**, so monitoring lists Tide as an application.
+
 ## v0.0.0 (2026-12-16)
 
 The first version: analytics for a small set of websites from their request logs, with Cloudflare's records as optional sources, behind a private read-only API.
