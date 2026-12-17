@@ -3,6 +3,10 @@
 # Unknown keys are refused, and changes take effect at the next restart.
 version: 1
 
+# On hold, Tide migrates its database but reads no source and refuses every /v1 request
+# with 503 on_hold. Use it while restoring a backup, until its deletions are applied again.
+hold: false
+
 # Ignore source records older than this. Empty: everything the sources still have.
 historical_start: ""
 

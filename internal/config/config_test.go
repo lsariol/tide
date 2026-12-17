@@ -81,6 +81,12 @@ func TestParseEmptyAndStrict(t *testing.T) {
 	if _, err := Parse([]byte("sessions:\n  inactivity: 10m\n  extension: 45m\n")); err != nil {
 		t.Fatal(err)
 	}
+	if f.Hold {
+		t.Fatal("hold is on by default")
+	}
+	if h, err := Parse([]byte("hold: true\n")); err != nil || !h.Hold {
+		t.Fatalf("hold: %v %v", h.Hold, err)
+	}
 }
 
 func TestValidateRefusals(t *testing.T) {

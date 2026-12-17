@@ -74,7 +74,7 @@ Ranges are UTC and half-open, `[from, to)`, given as RFC 3339 times: seven days 
 
 ### Monitoring
 
-`/healthz` answers `200` while the HTTP server runs. `/readyz` answers `200` while the database, its schema and the read path work, and `503` with a `reason` otherwise: `starting` until the migrations have run and the connections are open, then a description of the database problem. Neither needs a token, and neither depends on a source: Tide starts, serves and stays ready while Blackbox or Cloudflare is unreachable. The container's healthcheck (`tide health`) fails while `/readyz` says `starting`, so a version that can't migrate or reach its database never turns healthy and a deployment tool can roll it back. Once Tide has been ready, the healthcheck passes while the server answers, and a later database outage shows in `/readyz` and `/v1/status` instead. `GET /v1/status` (`status:read`) says what needs attention in `attention`, a list that is empty when all is well. Each source partition has a `state`:
+`/healthz` answers `200` while the HTTP server runs. `/readyz` answers `200` while the database, its schema and the read path work, and `503` with a `reason` otherwise: `starting` until the migrations have run and the connections are open, `on_hold` while the settings file has `hold: true` (see [Restoring a backup](#restoring-a-backup)), then a description of the database problem. Neither needs a token, and neither depends on a source: Tide starts, serves and stays ready while Blackbox or Cloudflare is unreachable. The container's healthcheck (`tide health`) fails while `/readyz` says `starting`, so a version that can't migrate or reach its database never turns healthy and a deployment tool can roll it back. Once Tide has been ready, the healthcheck passes while the server answers, and a later database outage shows in `/readyz` and `/v1/status` instead. `GET /v1/status` (`status:read`) says what needs attention in `attention`, a list that is empty when all is well. Each source partition has a `state`:
 
 | `state` | Meaning |
 |---|---|
@@ -104,6 +104,15 @@ docker exec -it tide /tide rebuild
 | `version`, `help [command]` | Setup |
 
 `--apply` asks for confirmation, `(y/N)`; `--yes` skips it. Without a terminal, it refuses unless `--yes` is given.
+
+### Restoring a backup
+
+A database backup taken before a `tide forget` still holds that address's data and lacks its suppression, so restoring it brings the data back. Tide keeps no list of forgotten addresses, so keep your own record of each request. To restore without exposing that data:
+
+1. Add `hold: true` to the settings file and stop the container. On hold, Tide migrates its database but reads no source, and every `/v1` request is refused with `503` and the error code `on_hold`.
+2. Restore the database and start the container. `/readyz` answers `503` with the reason `on_hold`, and the healthcheck passes.
+3. Run `tide forget --ip <address> --apply` again for each address forgotten since the backup was taken. A dry run of the same command then finds nothing.
+4. Remove `hold: true` and restart. Ingestion continues from the backup's positions, and the forgotten addresses' records that the sources still hold are counted as suppressed.
 
 ## Requirements
 

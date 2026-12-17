@@ -154,6 +154,34 @@ func TestReadinessAfterStart(t *testing.T) {
 	}
 }
 
+func TestHold(t *testing.T) {
+	s, err := New(Options{
+		Getenv:    tokens(map[string]string{"SHARED_TIDE_VISTA_TOKEN": vistaToken}),
+		Available: func() bool { return true },
+		Ready:     func(context.Context) error { return nil },
+		Hold:      true,
+		Version:   "v0.0.0-test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := get(s, "/healthz", ""); w.Code != 200 {
+		t.Fatalf("healthz on hold: %d %s", w.Code, w.Body)
+	}
+	if w := get(s, "/readyz", ""); w.Code != 503 || !strings.Contains(w.Body.String(), `"reason":"on_hold"`) {
+		t.Fatalf("readyz on hold: %d %s", w.Code, w.Body)
+	}
+	for _, p := range []string{"/v1/overview", "/v1/visitors", "/v1/visitors/0123456789abcdef0123456789abcdef", "/v1/sessions", "/v1/events", "/v1/status", "/v1/openapi.json"} {
+		w := get(s, p, vistaToken)
+		if w.Code != 503 || !strings.Contains(w.Body.String(), `"code":"on_hold"`) || w.Header().Get("Retry-After") == "" {
+			t.Errorf("%s on hold: %d %s", p, w.Code, w.Body)
+		}
+	}
+	if w := get(s, "/v1/overview", ""); w.Code != 401 {
+		t.Fatalf("an unauthenticated request on hold: %d %s", w.Code, w.Body)
+	}
+}
+
 func TestOpenAPIGolden(t *testing.T) {
 	s := newTestServer(t, true)
 	w := get(s, "/v1/openapi.json", sonarToken)

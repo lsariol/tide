@@ -73,6 +73,7 @@ func runServe(args []string) int {
 			return st.Ready(ctx)
 		},
 		Available: func() bool { return ready.Load() != nil },
+		Hold:      cfg.Hold,
 		Audit: func(ctx context.Context, consumer, action, subject string) error {
 			st := ready.Load()
 			if st == nil {
@@ -112,7 +113,14 @@ func runServe(args []string) int {
 		var inner sync.WaitGroup
 		inner.Add(2)
 		go func() { defer inner.Done(); storageLoop(ctx, st, cfg.Storage, log, stdout) }()
-		go func() { defer inner.Done(); leaseLoop(ctx, env, &cfg, st, reg, sources, log) }()
+		go func() {
+			defer inner.Done()
+			if cfg.Hold {
+				log.Warn("on hold: reading no source and serving no data until hold is off in the settings", "component", "ingest")
+				return
+			}
+			leaseLoop(ctx, env, &cfg, st, reg, sources, log)
+		}()
 		inner.Wait()
 		st.Close()
 	}()

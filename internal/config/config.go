@@ -113,7 +113,9 @@ func LoadEnv(getenv func(string) string, needDB bool) (Env, error) {
 
 // File is the YAML settings file. Every field has a default, so an empty file is valid.
 type File struct {
-	Version         int            `yaml:"version"`
+	Version int `yaml:"version"`
+	// Hold starts Tide with no ingestion and every /v1 answer refused, so a restore can be cleaned before anyone reads it.
+	Hold            bool           `yaml:"hold"`
 	HistoricalStart string         `yaml:"historical_start"`
 	Sessions        Sessions       `yaml:"sessions"`
 	Storage         Storage        `yaml:"storage"`

@@ -457,6 +457,7 @@
                   "method_not_allowed",
                   "rate_limited",
                   "unavailable",
+                  "on_hold",
                   "timeout"
                 ],
                 "type": "string"

@@ -37,12 +37,14 @@ type Options struct {
 	Ready  func(context.Context) error
 	// Available is false until the database is migrated and the engine can query it.
 	Available func() bool
-	Audit     Auditor
-	Storage   config.Storage
-	Version   string
-	Getenv    func(string) string
-	Log       *slog.Logger
-	Now       func() time.Time
+	// Hold refuses every /v1 answer with on_hold, while a restore is cleaned up.
+	Hold    bool
+	Audit   Auditor
+	Storage config.Storage
+	Version string
+	Getenv  func(string) string
+	Log     *slog.Logger
+	Now     func() time.Time
 }
 
 // Server answers the API.
@@ -278,6 +280,11 @@ func (s *Server) wrap(ep endpoint) http.Handler {
 			writeError(w, http.StatusForbidden, "forbidden", fmt.Sprintf("this consumer lacks %s", ep.Scope))
 			return
 		}
+		if s.opts.Hold {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, http.StatusServiceUnavailable, "on_hold", "Tide is on hold for maintenance: it serves no data until hold is off in its settings")
+			return
+		}
 		if s.opts.Available != nil && !s.opts.Available() {
 			w.Header().Set("Retry-After", "5")
 			writeError(w, http.StatusServiceUnavailable, "unavailable", "Tide is starting: its database isn't ready yet")
@@ -352,7 +359,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // ErrorBody is every error's shape.
 type ErrorBody struct {
 	Error struct {
-		Code    string `json:"code" enum:"unauthorized|forbidden|unknown_parameter|invalid_parameter|invalid_range|invalid_cursor|not_found|method_not_allowed|rate_limited|unavailable|timeout"`
+		Code    string `json:"code" enum:"unauthorized|forbidden|unknown_parameter|invalid_parameter|invalid_range|invalid_cursor|not_found|method_not_allowed|rate_limited|unavailable|on_hold|timeout"`
 		Message string `json:"message"`
 	} `json:"error"`
 }
@@ -377,6 +384,9 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 // ReasonStarting is /readyz's reason until migrations have finished and the database pools are open.
 const ReasonStarting = "starting"
 
+// ReasonHold is /readyz's reason once started with hold on: up and migrated, but serving nothing.
+const ReasonHold = "on_hold"
+
 // Readiness is /readyz's answer: the database, its schema and the read path, whatever the sources do.
 type Readiness struct {
 	Status string `json:"status" enum:"ready|not_ready"`
@@ -397,6 +407,10 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 			reason = "the database schema is behind this version"
 		}
 		writeJSON(w, http.StatusServiceUnavailable, Readiness{Status: "not_ready", Reason: reason})
+		return
+	}
+	if s.opts.Hold {
+		writeJSON(w, http.StatusServiceUnavailable, Readiness{Status: "not_ready", Reason: ReasonHold})
 		return
 	}
 	writeJSON(w, http.StatusOK, Readiness{Status: "ready"})

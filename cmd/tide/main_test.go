@@ -27,6 +27,7 @@ func TestCheckHealth(t *testing.T) {
 		{"ready", answer(200, `{"status":"ready"}`), true},
 		{"starting: migrations not finished", answer(503, `{"status":"not_ready","reason":"starting"}`), false},
 		{"ready before, database down now", answer(503, `{"status":"not_ready","reason":"the database isn't reachable or its schema is behind"}`), true},
+		{"on hold for a restore", answer(503, `{"status":"not_ready","reason":"on_hold"}`), true},
 		{"not Tide", answer(503, `<html>`), false},
 		{"no server", "http://127.0.0.1:1", false},
 	}
