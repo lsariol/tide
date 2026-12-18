@@ -26,7 +26,7 @@ Accuracy corrections from the first look at production figures: engagement count
 - **The `host` filter** on the overview and referrals now applies to sessions and engagement, by the session's entry host.
 
 ### Changed
-- **Migration `00006_undeclared_automation.sql`** adds `automation` to events and sessions. Run `tide rebuild --apply` after upgrading so stored sessions are judged.
+- **Migration `00006_undeclared_automation.sql`** adds `automation` to events and sessions, and an index on when each project's request lines begin, which every answer's coverage reads. Run `tide rebuild --apply` after upgrading so stored sessions are judged.
 - **The one-time Sonar import script is removed**, with its README section. The imported hours stay in `tide.edge_history`.
 
 ## v0.1.2 (2026-12-17)
