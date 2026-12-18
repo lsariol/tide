@@ -28,6 +28,8 @@ const (
 	CatHTTPClient  = "http_client"      // command-line tools and programming libraries
 	CatHeadless    = "headless_browser" // a browser driven by a program
 	CatOtherBot    = "other_bot"        // declares itself a bot but isn't in the catalog
+	// CatUndeclared is a browser User-Agent whose session behaves like a program (AutomationProbe, AutomationRapid).
+	CatUndeclared = "undeclared_automation"
 )
 
 // Categories lists every category with what it means, for the catalog endpoint.
@@ -45,6 +47,7 @@ var Categories = []struct{ ID, Description string }{
 	{CatHTTPClient, "Command-line tools and programming libraries"},
 	{CatHeadless, "A browser driven by a program"},
 	{CatOtherBot, "Declares itself a bot, crawler or spider but isn't in the catalog"},
+	{CatUndeclared, "Sends a browser's User-Agent, but its session probed for files no site has, or fetched pages faster than a person can"},
 }
 
 // IsAI reports a category of AI agents.

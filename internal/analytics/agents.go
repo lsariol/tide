@@ -144,7 +144,8 @@ func (e *Engine) Agents(ctx context.Context, f Filter) (Agents, error) {
 		ops[op] += s.Requests
 	}
 	a.Operators = sortedCounts(ops, order)
-	if a.Unidentified, err = e.named(ctx, `SELECT e.agent_token, count(*)`+base+` AND e.agent_id IS NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 50`, w.args...); err != nil {
+	// A browser's request its session made automated has no declared name: it's listed by its category.
+	if a.Unidentified, err = e.named(ctx, `SELECT COALESCE(e.agent_token, e.agent_category), count(*)`+base+` AND e.agent_id IS NULL GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 50`, w.args...); err != nil {
 		return a, err
 	}
 	if a.Statuses, err = e.named(ctx, `SELECT CASE WHEN e.status IS NULL THEN 'unknown' ELSE (e.status / 100)::text || 'xx' END, count(*)`+base+` GROUP BY 1 ORDER BY 1`, w.args...); err != nil {
@@ -230,14 +231,15 @@ func (e *Engine) agentStats(ctx context.Context, w *where, limit int) ([]AgentSt
 
 // paths is the most requested paths under a base query.
 func (e *Engine) paths(ctx context.Context, base string, args []any) ([]RouteStats, error) {
-	rows, err := e.DB.Query(ctx, `SELECT e.project_id, e.host, COALESCE(e.path, ''), count(*), count(*) FILTER (WHERE e.is_page_view)`+base+`
-		GROUP BY 1, 2, 3 ORDER BY 4 DESC, 3 LIMIT 20`, args...)
+	rows, err := e.DB.Query(ctx, `SELECT e.project_id, e.host, COALESCE(e.path, ''), mode() WITHIN GROUP (ORDER BY e.route),
+		count(*), count(*) FILTER (WHERE e.is_page_view)`+base+`
+		GROUP BY 1, 2, 3 ORDER BY 5 DESC, 3 LIMIT 20`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("database: counting paths: %w", err)
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (RouteStats, error) {
 		var x RouteStats
-		return x, r.Scan(&x.Project, &x.Host, &x.Path, &x.Requests, &x.PageViews)
+		return x, r.Scan(&x.Project, &x.Host, &x.Path, &x.Route, &x.Requests, &x.PageViews)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("database: counting paths: %w", err)
@@ -439,7 +441,7 @@ func (e *Engine) Catalog(ctx context.Context, verify bool) (Catalog, error) {
 // aiReferrals counts browser-like sessions by the AI product their entry referrer belongs to.
 func (e *Engine) aiReferrals(ctx context.Context, f Filter) ([]AIReferral, error) {
 	sw := sessionWhere(f, f.From, f.To)
-	sw.add("s.traffic_class = 'browser' AND s.referrer_service IS NOT NULL")
+	sw.add(engagedSession + " AND s.referrer_service IS NOT NULL")
 	rows, err := e.DB.Query(ctx, `SELECT s.referrer_service, count(*) FROM tide.sessions s WHERE `+sw.sql()+` GROUP BY 1 ORDER BY 2 DESC, 1`, sw.args...)
 	if err != nil {
 		return nil, fmt.Errorf("database: counting AI referrals: %w", err)

@@ -29,6 +29,7 @@ type SourceInfo struct {
 	Capability   string // full_within_scope, observed, sampled, estimated, backfill, reference or disabled
 	PollInterval time.Duration
 	Note         string
+	Label        string // what a person knows the partition by, such as a zone's hosts
 	// Auxiliary partitions (a history pass, address lists) don't decide an answer's coverage.
 	Auxiliary bool
 }
@@ -44,6 +45,11 @@ type Engine struct {
 	DB      Querier
 	Now     func() time.Time
 	Sources []SourceInfo
+	// OwnHosts are hosts the settings name besides projects' (excluded hosts, zones' hosts), without
+	// "www.": a referrer from one is internal.
+	OwnHosts []string
+	// Ignored are the compose projects Tide never reads: a Blackbox gap in their containers loses nothing Tide counts.
+	Ignored []string
 }
 
 // ErrNotFound is a missing project, visitor, session or event.
@@ -153,13 +159,16 @@ func eventWhere(f Filter, from, to time.Time) *where {
 	return w
 }
 
-// sessionWhere filters sessions (alias s) that started in the range.
+// sessionWhere filters sessions (alias s) that started in the range; a host filter is the host they entered on.
 func sessionWhere(f Filter, from, to time.Time) *where {
 	w := &where{}
 	w.add("s.started_at >= ?", from)
 	w.add("s.started_at < ?", to)
 	if f.Project != "" {
 		w.add("? = ANY(s.projects)", f.Project)
+	}
+	if f.Host != "" {
+		w.add("s.entry_host = ?", f.Host)
 	}
 	if f.Visitor != "" {
 		w.add("s.visitor_id = ?", f.Visitor)
@@ -212,8 +221,17 @@ func (e *Engine) firstObservation(ctx context.Context) (*time.Time, error) {
 	return t, err
 }
 
+// Scope is what an answer covers: its range, its project if it's filtered to one, and the
+// sources it depends on (prefixes of their names; none means every source).
+type Scope struct {
+	From, To time.Time
+	Project  string
+	Kinds    []string
+}
+
 // Coverage describes the sources behind an answer and the gaps in its range.
-func (e *Engine) Coverage(ctx context.Context, from, to time.Time, kinds ...string) (Coverage, error) {
+func (e *Engine) Coverage(ctx context.Context, sc Scope) (Coverage, error) {
+	from, to, kinds := sc.From, sc.To, sc.Kinds
 	c := Coverage{Sources: []SourceCoverage{}, Gaps: []GapInfo{}, Notes: []string{}}
 	now := e.Now()
 	rows, err := e.DB.Query(ctx, `SELECT source, partition, last_success_at, newest_event_at, consecutive_failures, last_error,
@@ -263,7 +281,7 @@ func (e *Engine) Coverage(ctx context.Context, from, to time.Time, kinds ...stri
 			}
 			continue
 		}
-		sc := SourceCoverage{Source: si.Source, Partition: si.Partition, Capability: si.Capability, State: "unknown", Note: si.Note}
+		sc := SourceCoverage{Source: si.Source, Partition: si.Partition, Capability: si.Capability, State: "unknown", Note: si.Note, Label: si.Label}
 		if si.Capability == "disabled" {
 			sc.State = "disabled"
 			c.Sources = append(c.Sources, sc)
@@ -303,6 +321,10 @@ func (e *Engine) Coverage(ctx context.Context, from, to time.Time, kinds ...stri
 		}
 		c.Sources = append(c.Sources, sc)
 	}
+	containers, err := e.gapContainers(ctx, sc.Project)
+	if err != nil {
+		return c, err
+	}
 	grows, err := e.DB.Query(ctx, `SELECT source, kind, container, from_ts, to_ts, detail FROM tide.gaps
 		WHERE (to_ts IS NULL OR to_ts >= $1) AND (from_ts IS NULL OR from_ts < $2) AND (from_ts IS NOT NULL OR to_ts IS NOT NULL OR noted_at >= $1)
 		ORDER BY COALESCE(from_ts, to_ts, noted_at) DESC LIMIT 50`, from, to)
@@ -315,7 +337,7 @@ func (e *Engine) Coverage(ctx context.Context, from, to time.Time, kinds ...stri
 			grows.Close()
 			return c, err
 		}
-		if !relevant(g.Source) {
+		if !relevant(g.Source) || !containers.relevant(g.Container) {
 			continue
 		}
 		g.From, g.To = utc(g.From), utc(g.To)
@@ -331,6 +353,23 @@ func (e *Engine) Coverage(ctx context.Context, from, to time.Time, kinds ...stri
 	}
 	if first != nil && from.Before(*first) {
 		c.Notes = append(c.Notes, "the range starts before Tide's first observation, "+first.UTC().Format(time.RFC3339)+": earlier time is unknown, not zero")
+	}
+	if relevant(domain.SourceBlackbox) && (first != nil || sc.Project != "") {
+		ks, err := e.knownFrom(ctx, Filter{Project: sc.Project})
+		if err != nil {
+			return c, err
+		}
+		switch {
+		case sc.Project != "" && ks.requests == nil:
+			c.Notes = append(c.Notes, "the project has no request lines Tide can count: its origin figures are unknown, not zero; Cloudflare's edge estimates still cover its hosts")
+		case len(kinds) > 0:
+			// Answers about named sources (operational traffic) have no classes.
+		case ks.classified == nil:
+			c.Notes = append(c.Notes, "no request line has recorded its client yet: traffic classes and browser engagement are unknown, not zero")
+		case from.Before(*ks.classified) && (first == nil || ks.classified.After(*first)):
+			c.Notes = append(c.Notes, "traffic classes and browser engagement start at "+ks.classified.UTC().Format(time.RFC3339)+
+				", the first request line that recorded its client: before it they're unknown (null in trends), and requests count without a class")
+		}
 	}
 	switch {
 	case active == 0:
@@ -374,10 +413,11 @@ func epochs(from, to time.Time) []int64 {
 	return out
 }
 
-// Visitors counts distinct visitors of meaningful events per 90-day window; several windows give visitor-windows.
+// Visitors counts distinct visitors with a page view per 90-day window; several windows give
+// visitor-windows. A failed request, an API call or a probe alone doesn't make a visitor.
 func (e *Engine) Visitors(ctx context.Context, f Filter, from, to time.Time) (VisitorCount, error) {
 	w := eventWhere(f, from, to)
-	w.add("e.visitor_id IS NOT NULL AND e.meaningful AND e.excluded IS NULL")
+	w.add("e.visitor_id IS NOT NULL AND e.is_page_view AND e.excluded IS NULL")
 	rows, err := e.DB.Query(ctx, `SELECT v.epoch, count(*) FROM (SELECT e.visitor_id FROM tide.events e WHERE `+w.sql()+` GROUP BY 1) x
 		JOIN tide.visitors v ON v.id = x.visitor_id GROUP BY v.epoch`, w.args...)
 	if err != nil {
@@ -411,7 +451,7 @@ const eventColumns = `e.id, e.occurred_at, e.kind, e.event_name, e.action, e.pro
 	e.status, e.duration_ms, e.content_type, e.is_page_view, e.page_view_basis, e.meaningful,
 	e.background, e.static, e.excluded, e.referrer, e.referrer_service, e.sampled, e.sample_interval, e.security_action, e.auth_allowed,
 	COALESCE(e.ua_class, 'unknown'), e.client_basis, e.ua_browser, e.ua_os, e.agent_id, e.agent_category, e.agent_token, e.agent_verification,
-	e.ip_trust, e.visitor_id, e.session_id, e.related_event_id, e.attrs, e.sources, e.referrer_host, e.referrer_path`
+	e.ip_trust, e.visitor_id, e.session_id, e.related_event_id, e.attrs, e.sources, e.referrer_host, e.referrer_path, e.automation`
 
 // eventRow carries an event and the referrer parts used for evidence.
 type eventRow struct {
@@ -428,7 +468,7 @@ func scanEvent(r pgx.CollectableRow) (eventRow, error) {
 		&x.Status, &x.DurationMS, &x.ContentType, &x.PageView, &x.PageViewBasis, &x.Meaningful,
 		&x.Background, &x.Static, &x.Excluded, &x.Referrer, &x.AIService, &x.Sampled, &x.SampleRate, &x.SecAction, &x.AuthAllowed,
 		&c.Class, &c.Basis, &c.Browser, &c.OS, &c.Agent, &c.Category, &c.Token, &c.Verification,
-		&trust, &x.VisitorID, &x.SessionID, &x.RelatedID, &attrs, &x.Sources, &x.refHost, &x.refPath)
+		&trust, &x.VisitorID, &x.SessionID, &x.RelatedID, &attrs, &x.Sources, &x.refHost, &x.refPath, &c.Automation)
 	if err != nil {
 		return x, err
 	}
@@ -487,4 +527,100 @@ func strp(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// gapScope decides which Blackbox gaps bear on an answer: a gap in a container Tide never reads
+// loses nothing it counts, and an answer about one project depends only on that project's containers.
+type gapScope struct {
+	ignored []string
+	aliases []string // the project's compose names, when the answer is about one project
+	project bool
+}
+
+// gapContainers is the gap scope for an answer about project, or about everything when it's empty.
+func (e *Engine) gapContainers(ctx context.Context, project string) (gapScope, error) {
+	g := gapScope{ignored: e.Ignored, project: project != ""}
+	if project == "" {
+		return g, nil
+	}
+	rows, err := e.DB.Query(ctx, `SELECT $1::text UNION SELECT alias FROM tide.project_aliases WHERE project_id = $1`, project)
+	if err != nil {
+		return g, fmt.Errorf("database: reading a project's aliases: %w", err)
+	}
+	if g.aliases, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		return g, fmt.Errorf("database: reading a project's aliases: %w", err)
+	}
+	return g, nil
+}
+
+// relevant reports a gap that bears on the answer. A gap with no container (the feed's own) always does.
+func (g gapScope) relevant(container *string) bool {
+	if container == nil || *container == "" {
+		return true
+	}
+	for _, p := range g.ignored {
+		if ownsContainer(p, *container) {
+			return false
+		}
+	}
+	if !g.project {
+		return true
+	}
+	for _, a := range g.aliases {
+		if ownsContainer(a, *container) {
+			return true
+		}
+	}
+	return false
+}
+
+// ownsContainer reports a container that belongs to a compose project: named after it, or after
+// it and a service, as Compose names containers.
+func ownsContainer(project, container string) bool {
+	return container == project || strings.HasPrefix(container, project+"-") || strings.HasPrefix(container, project+"_")
+}
+
+// knownSince is when a filter's figures become known. requests is the first request line;
+// classified is the first line that could record its client (a canonical record), from which traffic
+// classes and engagement exist. The earliest of them (trends) are over every project in the filter;
+// the *All ones are the latest, so a comparison only stands when every project was measured throughout.
+type knownSince struct {
+	requests, classified       *time.Time
+	requestsAll, classifiedAll *time.Time
+}
+
+// knownFrom finds when a filter's figures start: by host when it names one, else by project.
+func (e *Engine) knownFrom(ctx context.Context, f Filter) (knownSince, error) {
+	var k knownSince
+	var err error
+	switch {
+	case f.Host != "":
+		err = e.DB.QueryRow(ctx, `SELECT min(occurred_at) FILTER (WHERE kind = 'http'), min(occurred_at) FILTER (WHERE kind = 'http' AND NOT legacy)
+			FROM tide.events WHERE host = $1`, f.Host).Scan(&k.requests, &k.classified)
+		k.requestsAll, k.classifiedAll = k.requests, k.classified
+	default:
+		err = e.DB.QueryRow(ctx, `SELECT min(x.r), max(x.r), min(x.c), max(x.c) FROM (
+			  SELECT (SELECT min(occurred_at) FROM tide.events WHERE project_id = p.id AND kind = 'http') AS r,
+			         (SELECT min(occurred_at) FROM tide.events WHERE project_id = p.id AND kind = 'http' AND NOT legacy) AS c
+			  FROM tide.projects p WHERE $1 = '' OR p.id = $1) x`, f.Project).Scan(&k.requests, &k.requestsAll, &k.classified, &k.classifiedAll)
+		if err == nil && f.Project == "" {
+			// Everything together: requests without a project count too, from Tide's first observation.
+			var first, firstClassified *time.Time
+			if err = e.DB.QueryRow(ctx, `SELECT (SELECT min(observed_at) FROM tide.observations),
+				(SELECT min(occurred_at) FROM tide.events WHERE kind = 'http' AND NOT legacy)`).Scan(&first, &firstClassified); err == nil {
+				k.requests, k.classified = first, firstClassified
+				if k.requestsAll == nil {
+					k.requestsAll = first
+				}
+				if k.classifiedAll == nil {
+					k.classifiedAll = firstClassified
+				}
+			}
+		}
+	}
+	if err != nil {
+		return k, fmt.Errorf("database: finding when figures start: %w", err)
+	}
+	k.requests, k.classified, k.requestsAll, k.classifiedAll = utc(k.requests), utc(k.classified), utc(k.requestsAll), utc(k.classifiedAll)
+	return k, nil
 }

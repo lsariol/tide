@@ -520,6 +520,9 @@
           "unidentified_requests": {
             "type": "integer"
           },
+          "unverified_requests": {
+            "type": "integer"
+          },
           "verified_requests": {
             "type": "integer"
           }
@@ -531,6 +534,7 @@
           "agents",
           "verified_requests",
           "failed_verification_requests",
+          "unverified_requests",
           "unidentified_requests",
           "top_agents",
           "categories"
@@ -1766,6 +1770,20 @@
               }
             ]
           },
+          "automation": {
+            "oneOf": [
+              {
+                "enum": [
+                  "probe",
+                  "rapid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "basis": {
             "enum": [
               "user_agent",
@@ -1823,6 +1841,7 @@
         "required": [
           "traffic_class",
           "basis",
+          "automation",
           "browser",
           "os",
           "agent",
@@ -2356,6 +2375,46 @@
         ],
         "type": "object"
       },
+      "Instrumentation": {
+        "properties": {
+          "classified_from": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requests_from": {
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "enum": [
+              "canonical",
+              "legacy",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "requests_from",
+          "classified_from"
+        ],
+        "type": "object"
+      },
       "LandingStats": {
         "properties": {
           "page": {
@@ -2671,6 +2730,9 @@
           "id": {
             "type": "string"
           },
+          "instrumentation": {
+            "$ref": "#/components/schemas/Instrumentation"
+          },
           "name": {
             "type": "string"
           },
@@ -2691,7 +2753,8 @@
           "aliases",
           "hosts",
           "services",
-          "created_at"
+          "created_at",
+          "instrumentation"
         ],
         "type": "object"
       },
@@ -2926,12 +2989,23 @@
           },
           "requests": {
             "type": "integer"
+          },
+          "route": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "project",
           "host",
           "path",
+          "route",
           "requests",
           "page_views"
         ],
@@ -3040,6 +3114,20 @@
               }
             ]
           },
+          "automation": {
+            "oneOf": [
+              {
+                "enum": [
+                  "probe",
+                  "rapid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ended_at": {
             "format": "date-time",
             "type": "string"
@@ -3127,7 +3215,8 @@
           "referrer_ai_service",
           "projects",
           "traffic_class",
-          "agent"
+          "agent",
+          "automation"
         ],
         "type": "object"
       },
@@ -3255,6 +3344,9 @@
               }
             ]
           },
+          "label": {
+            "type": "string"
+          },
           "last_success_at": {
             "oneOf": [
               {
@@ -3372,6 +3464,9 @@
                 "type": "null"
               }
             ]
+          },
+          "label": {
+            "type": "string"
           },
           "last_attempt_at": {
             "oneOf": [
@@ -3655,6 +3750,14 @@
             },
             "type": "object"
           },
+          "growth_basis": {
+            "enum": [
+              "samples",
+              "stored_data",
+              "none"
+            ],
+            "type": "string"
+          },
           "growth_bytes_per_30_days": {
             "oneOf": [
               {
@@ -3759,6 +3862,7 @@
           "warning_level",
           "last_warned_at",
           "growth_bytes_per_day",
+          "growth_basis",
           "growth_bytes_per_30_days",
           "projected_days_to_warn",
           "projected_days_to_urgent",
@@ -4304,7 +4408,8 @@
                 "feed_reader",
                 "http_client",
                 "headless_browser",
-                "other_bot"
+                "other_bot",
+                "undeclared_automation"
               ],
               "type": "string"
             }
@@ -4869,7 +4974,8 @@
                 "feed_reader",
                 "http_client",
                 "headless_browser",
-                "other_bot"
+                "other_bot",
+                "undeclared_automation"
               ],
               "type": "string"
             }
@@ -6885,7 +6991,8 @@
                 "feed_reader",
                 "http_client",
                 "headless_browser",
-                "other_bot"
+                "other_bot",
+                "undeclared_automation"
               ],
               "type": "string"
             }
@@ -7293,7 +7400,8 @@
                 "feed_reader",
                 "http_client",
                 "headless_browser",
-                "other_bot"
+                "other_bot",
+                "undeclared_automation"
               ],
               "type": "string"
             }

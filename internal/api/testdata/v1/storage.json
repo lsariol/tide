@@ -77,12 +77,13 @@
         "visitor_ips": 7,
         "visitors": 7
       },
+      "growth_basis": "none",
       "growth_bytes_per_30_days": null,
       "growth_bytes_per_day": null,
       "last_warned_at": null,
       "notes": [
         "sizes include indexes; nothing is deleted automatically when a threshold is passed",
-        "growth and projections need samples from at least two days"
+        "growth and projections need a week of stored data"
       ],
       "oldest_event": "2026-03-02T12:00:00Z",
       "oldest_observation": "2026-03-02T12:00:00Z",

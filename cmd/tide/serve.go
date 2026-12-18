@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -62,7 +64,7 @@ func runServe(args []string) int {
 
 	reg := health.New(time.Now())
 	sources, infos := chooseSources(env, &cfg, reg, log)
-	engine := &analytics.Engine{Now: time.Now, Sources: infos}
+	engine := &analytics.Engine{Now: time.Now, Sources: infos, OwnHosts: ownHosts(&cfg), Ignored: cfg.IgnoreProjects}
 	var ready atomic.Pointer[store.Store]
 	srv, err := api.New(api.Options{
 		Engine: engine, Health: reg, Storage: cfg.Storage, Version: env.Version, Verify: cfg.Agents.Verify, Getenv: os.Getenv, Log: log,
@@ -242,7 +244,11 @@ func chooseSources(env config.Env, cfg *config.File, reg *health.Registry, log *
 			noToken(source, source, "zones", config.KeyCFAnalyticToken)
 		default:
 			for _, z := range cf.Zones {
-				infos = append(infos, analytics.SourceInfo{Source: source, Partition: z.Tag, Capability: capability, PollInterval: poll, Note: note})
+				label := ""
+				if len(z.Hosts) > 0 {
+					label = z.Hosts[0]
+				}
+				infos = append(infos, analytics.SourceInfo{Source: source, Partition: z.Tag, Capability: capability, PollInterval: poll, Note: note, Label: label})
 			}
 			return cloudflare.New(cf.APIBase, env.CloudflareAnalyticsToken)
 		}
@@ -325,4 +331,33 @@ func storageLoop(ctx context.Context, st *store.Store, cfg config.Storage, log, 
 		case <-time.After(cfg.Sample):
 		}
 	}
+}
+
+// ownHosts are the hosts the settings say are Spark's, without "www.": projects', excluded and zones'.
+// A referrer from one of them is internal.
+func ownHosts(cfg *config.File) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(h string) {
+		h = strings.TrimPrefix(domain.CleanHost(h), "www.")
+		if h != "" && !seen[h] {
+			seen[h] = true
+			out = append(out, h)
+		}
+	}
+	for _, p := range cfg.Projects {
+		for _, h := range p.Hosts {
+			add(h)
+		}
+	}
+	for _, h := range cfg.Exclusions.Hosts {
+		add(h)
+	}
+	for _, z := range cfg.Cloudflare.Zones {
+		for _, h := range z.Hosts {
+			add(h)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

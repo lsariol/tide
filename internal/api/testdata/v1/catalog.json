@@ -998,6 +998,11 @@
           "ai": false,
           "description": "Declares itself a bot, crawler or spider but isn't in the catalog",
           "id": "other_bot"
+        },
+        {
+          "ai": false,
+          "description": "Sends a browser's User-Agent, but its session probed for files no site has, or fetched pages faster than a person can",
+          "id": "undeclared_automation"
         }
       ],
       "notes": [

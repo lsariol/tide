@@ -60,6 +60,11 @@
             "www.example.com"
           ],
           "id": "example-site",
+          "instrumentation": {
+            "classified_from": "2026-03-02T12:09:00Z",
+            "requests_from": "2026-03-02T12:09:00Z",
+            "state": "canonical"
+          },
           "name": "Example site",
           "origin": "config",
           "services": [
@@ -87,6 +92,11 @@
             "legacy.example.com"
           ],
           "id": "legacy-site",
+          "instrumentation": {
+            "classified_from": null,
+            "requests_from": "2026-03-02T12:30:00Z",
+            "state": "legacy"
+          },
           "name": "legacy-site",
           "origin": "config",
           "services": [
@@ -114,6 +124,11 @@
             "personal.example.com"
           ],
           "id": "personal-site",
+          "instrumentation": {
+            "classified_from": "2026-03-02T12:00:00Z",
+            "requests_from": "2026-03-02T12:00:00Z",
+            "state": "canonical"
+          },
           "name": "Personal site",
           "origin": "config",
           "services": [
@@ -141,6 +156,11 @@
             "status.example.com"
           ],
           "id": "status-site",
+          "instrumentation": {
+            "classified_from": "2026-03-02T12:13:00Z",
+            "requests_from": "2026-03-02T12:13:00Z",
+            "state": "canonical"
+          },
           "name": "Status page",
           "origin": "config",
           "services": [

@@ -53,11 +53,20 @@ type journeyAPI struct {
 
 func newJourneyAPI(t *testing.T) *journeyAPI {
 	t.Helper()
+	return newJourneyAPIWith(t, nil)
+}
+
+// newJourneyAPIWith serves the journey with an engine that tune adjusts, when it isn't nil.
+func newJourneyAPIWith(t *testing.T, tune func(*analytics.Engine)) *journeyAPI {
+	t.Helper()
 	l := testjourney.Load(t)
 	reg := health.New(testdb.JourneyNow.Add(-2 * time.Hour))
 	reg.SetLeader(true, "")
 	now := func() time.Time { return testdb.JourneyNow }
 	engine := &analytics.Engine{DB: l.DB.Store.Read, Now: now, Sources: journeySources}
+	if tune != nil {
+		tune(engine)
+	}
 	srv, err := New(Options{
 		Engine: engine, Health: reg, Storage: config.Default().Storage, Version: "v0.0.0", Now: now, Verify: true,
 		Getenv:    tokens(map[string]string{"SHARED_TIDE_VISTA_TOKEN": vistaToken, "SHARED_TIDE_SONAR_TOKEN": sonarToken}),
@@ -441,7 +450,7 @@ func TestCoverageStates(t *testing.T) {
 	at := func(now time.Time, sources []analytics.SourceInfo, from, to time.Time, kinds ...string) analytics.Coverage {
 		t.Helper()
 		e := &analytics.Engine{DB: j.l.DB.Store.Read, Now: func() time.Time { return now }, Sources: sources}
-		c, err := e.Coverage(ctx, from, to, kinds...)
+		c, err := e.Coverage(ctx, analytics.Scope{From: from, To: to, Kinds: kinds})
 		if err != nil {
 			t.Fatal(err)
 		}
