@@ -580,6 +580,14 @@ func ownsContainer(project, container string) bool {
 	return container == project || strings.HasPrefix(container, project+"-") || strings.HasPrefix(container, project+"_")
 }
 
+// firstRequest and firstClassified are when project p's request lines, and its lines that record the
+// client, begin. Each reads one entry of events_project_http_start: a plain minimum lets the planner
+// walk every event by time instead.
+const (
+	firstClassified = `(SELECT min(occurred_at) FROM tide.events WHERE project_id = p.id AND kind = 'http' AND legacy = false)`
+	firstRequest    = `LEAST((SELECT min(occurred_at) FROM tide.events WHERE project_id = p.id AND kind = 'http' AND legacy = true), ` + firstClassified + `)`
+)
+
 // knownSince is when a filter's figures become known. requests is the first request line;
 // classified is the first line that could record its client (a canonical record), from which traffic
 // classes and engagement exist. The earliest of them (trends) are over every project in the filter;
@@ -600,8 +608,7 @@ func (e *Engine) knownFrom(ctx context.Context, f Filter) (knownSince, error) {
 		k.requestsAll, k.classifiedAll = k.requests, k.classified
 	default:
 		err = e.DB.QueryRow(ctx, `SELECT min(x.r), max(x.r), min(x.c), max(x.c) FROM (
-			  SELECT (SELECT min(occurred_at) FROM tide.events WHERE project_id = p.id AND kind = 'http') AS r,
-			         (SELECT min(occurred_at) FROM tide.events WHERE project_id = p.id AND kind = 'http' AND NOT legacy) AS c
+			  SELECT `+firstRequest+` AS r, `+firstClassified+` AS c
 			  FROM tide.projects p WHERE $1 = '' OR p.id = $1) x`, f.Project).Scan(&k.requests, &k.requestsAll, &k.classified, &k.classifiedAll)
 		if err == nil && f.Project == "" {
 			// Everything together: requests without a project count too, from Tide's first observation.
