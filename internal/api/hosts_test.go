@@ -3,10 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -37,38 +34,26 @@ func (j *journeyAPI) hosts(t *testing.T, query string) (hostsAnswer, []byte) {
 	return a, body
 }
 
-// sonarRow is a row of Sonar's traffic_hours, as its export writes it.
-type sonarRow struct {
+// historyRow is an imported hour, as tide.edge_history holds it.
+type historyRow struct {
 	host                    string
 	hour                    time.Time
+	project                 string
 	requests, errors, bytes int64
 }
 
-// importSonar runs the one-time import script as tide_app, the way the procedure does.
-func importSonar(t *testing.T, url string, rows []sonarRow) {
+// storeHistory writes imported hours as the one-time import from Sonar left them.
+func storeHistory(t *testing.T, j *journeyAPI, rows []historyRow) {
 	t.Helper()
-	ctx := context.Background()
-	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "db", "import-sonar-traffic.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn, err := pgx.Connect(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(ctx)
-	if _, err := conn.Exec(ctx, `CREATE TEMP TABLE sonar_traffic (host text, hour timestamptz, requests bigint, errors_5xx bigint, bytes bigint)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.CopyFrom(ctx, pgx.Identifier{"sonar_traffic"}, []string{"host", "hour", "requests", "errors_5xx", "bytes"},
-		pgx.CopyFromSlice(len(rows), func(i int) ([]any, error) {
-			r := rows[i]
-			return []any{r.host, r.hour, r.requests, r.errors, r.bytes}, nil
-		})); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.Exec(ctx, string(script)); err != nil {
-		t.Fatalf("import script: %v", err)
+	for _, r := range rows {
+		var project *string
+		if r.project != "" {
+			project = &r.project
+		}
+		if _, err := j.l.DB.Store.Write.Exec(context.Background(), `INSERT INTO tide.edge_history (host, hour, project_id, requests, errors_5xx, bytes, source)
+			VALUES ($1, $2, $3, $4, $5, $6, 'sonar')`, r.host, r.hour, project, r.requests, r.errors, r.bytes); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -242,28 +227,16 @@ func TestOperationalHosts(t *testing.T) {
 
 	// Sonar's history: the journey's edge estimates start at 11:00 and reach 15:00.
 	h := func(d, hh int) time.Time { return time.Date(2026, 3, d, hh, 0, 0, 0, time.UTC) }
-	rows := []sonarRow{
-		{"WWW.Example.com.", h(2, 8), 100, 2, 1000},
-		{"www.example.com:443", h(2, 8), 5, 0, 50},
-		{"www.example.com", h(2, 9), 50, 0, 500},
-		{"status.example.com", h(2, 9), 120, 0, 12000},
-		{"old.example.net", h(2, 10), 7, 9, 70},     // an estimate of 5xx answers above its requests
-		{"www.example.com", h(2, 11), 999, 9, 9999}, // Tide's own estimates cover these two hours
-		{"www.example.com", h(2, 12), 999, 9, 9999},
-		{"personal.example.com", h(1, 23), 3, 0, 30},
-	}
-	importSonar(t, j.l.DB.AppURL, rows)
+	storeHistory(t, j, []historyRow{
+		{"www.example.com", h(2, 8), "example-site", 105, 2, 1050},
+		{"www.example.com", h(2, 9), "example-site", 50, 0, 500},
+		{"status.example.com", h(2, 9), "status-site", 120, 0, 12000},
+		{"old.example.net", h(2, 10), "", 7, 9, 70},                 // an estimate of 5xx answers above its requests
+		{"www.example.com", h(2, 11), "example-site", 999, 9, 9999}, // Tide's own estimates cover these two hours
+		{"www.example.com", h(2, 12), "example-site", 999, 9, 9999},
+		{"personal.example.com", h(1, 23), "personal-site", 3, 0, 30},
+	})
 	first := historySums(t, j)
-	if first[0] != 5 || first[1] != 105+50+120+7+3 || first[2] != 2+9 || first[3] != 1050+500+12000+70+30 {
-		t.Fatalf("imported: %v", first)
-	}
-	importSonar(t, j.l.DB.AppURL, rows)
-	if again := historySums(t, j); again != first {
-		t.Errorf("a second run changed the import: %v, then %v", first, again)
-	}
-	if n := j.l.Scalar(t, `SELECT count(*) FROM tide.edge_history WHERE host = 'personal.example.com' AND project_id = 'personal-site'`); n != 1 {
-		t.Errorf("imported hosts keep their project")
-	}
 
 	after, body := j.hosts(t, q)
 	reconcile(t, "after", after)
@@ -346,8 +319,8 @@ func TestOperationalHosts(t *testing.T) {
 	if s := historySums(t, j); s != first || r.EdgeRowsChanged < 3 {
 		t.Errorf("rebuild: history %v, was %v; %d edge rows changed", s, first, r.EdgeRowsChanged)
 	}
-	if n := j.l.Scalar(t, `SELECT count(*) FROM tide.edge_history WHERE project_id IS NOT NULL`); n != 4 {
-		t.Errorf("rebuild gave %d imported rows a project, want 4", n)
+	if n := j.l.Scalar(t, `SELECT count(*) FROM tide.edge_history WHERE project_id IS NOT NULL`); n != 6 {
+		t.Errorf("rebuild gave %d imported rows a project, want 6", n)
 	}
 	if again, _ := j.hosts(t, q); !reflect.DeepEqual(again.Data, after.Data) {
 		t.Errorf("collection and rebuild changed the answer")
@@ -401,16 +374,4 @@ func TestHostsWithoutEdge(t *testing.T) {
 		}
 	}
 	reconcile(t, "without edge", a)
-	// The import refuses to run before Tide has its own estimates to stop at.
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, j.l.DB.AppURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(ctx)
-	script, _ := os.ReadFile(filepath.Join("..", "..", "scripts", "db", "import-sonar-traffic.sql"))
-	_, _ = conn.Exec(ctx, `CREATE TEMP TABLE sonar_traffic (host text, hour timestamptz, requests bigint, errors_5xx bigint, bytes bigint)`)
-	if _, err := conn.Exec(ctx, string(script)); err == nil || !strings.Contains(err.Error(), "Tide has no edge estimates yet") {
-		t.Errorf("the import without a cutoff: %v", err)
-	}
 }

@@ -53,40 +53,40 @@
       "audience": {
         "browsers": [
           {
-            "count": 8,
-            "name": "firefox"
-          },
-          {
-            "count": 3,
+            "count": 2,
             "name": "chrome"
           },
           {
             "count": 2,
             "name": "safari"
+          },
+          {
+            "count": 1,
+            "name": "firefox"
           }
         ],
         "countries": [
           {
-            "count": 13,
+            "count": 4,
             "name": "unknown"
           }
         ],
         "operating_systems": [
           {
-            "count": 8,
-            "name": "linux"
-          },
-          {
             "count": 2,
             "name": "ios"
           },
           {
-            "count": 2,
-            "name": "windows"
+            "count": 1,
+            "name": "android"
           },
           {
             "count": 1,
-            "name": "android"
+            "name": "linux"
+          },
+          {
+            "count": 1,
+            "name": "windows"
           }
         ]
       },
@@ -656,77 +656,88 @@
           "page_views": 2,
           "path": "/docs",
           "project": "example-site",
-          "requests": 4
+          "requests": 4,
+          "route": "/docs"
         },
         {
           "host": "www.example.com",
           "page_views": 2,
           "path": "/",
           "project": "example-site",
-          "requests": 3
+          "requests": 3,
+          "route": "/"
         },
         {
           "host": "status.example.com",
           "page_views": 2,
           "path": "/",
           "project": "status-site",
-          "requests": 2
+          "requests": 2,
+          "route": "/"
         },
         {
           "host": "personal.example.com",
           "page_views": 2,
           "path": "/",
           "project": "personal-site",
-          "requests": 2
+          "requests": 2,
+          "route": "/"
         },
         {
           "host": "www.example.com",
           "page_views": 1,
           "path": "/guide",
           "project": "example-site",
-          "requests": 2
+          "requests": 2,
+          "route": "/guide"
         },
         {
           "host": "personal.example.com",
           "page_views": 1,
           "path": "/about",
           "project": "personal-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/about"
         },
         {
           "host": "personal.example.com",
           "page_views": 0,
           "path": "/api/status",
           "project": "personal-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/api/status"
         },
         {
           "host": "www.example.com",
           "page_views": 0,
           "path": "/missing",
           "project": "example-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/missing"
         },
         {
           "host": "legacy.example.com",
           "page_views": 0,
           "path": "/old",
           "project": "legacy-site",
-          "requests": 1
+          "requests": 1,
+          "route": null
         },
         {
           "host": "personal.example.com",
           "page_views": 1,
           "path": "/projects",
           "project": "personal-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/projects"
         },
         {
           "host": "www.example.com",
           "page_views": 0,
           "path": "/subscribe",
           "project": "example-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/subscribe"
         }
       ],
       "traffic_classes": {

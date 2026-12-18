@@ -390,7 +390,7 @@ func (s *Server) wrap(ep endpoint) http.Handler {
 			covTo = s.opts.Now().UTC()
 			covFrom = covTo.Add(-time.Hour)
 		}
-		if env.Coverage, err = s.opts.Engine.Coverage(ctx, covFrom, covTo, kinds...); err != nil {
+		if env.Coverage, err = s.opts.Engine.Coverage(ctx, analytics.Scope{From: covFrom, To: covTo, Project: f.Project, Kinds: kinds}); err != nil {
 			s.fail(w, r, err)
 			return
 		}

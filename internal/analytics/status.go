@@ -43,6 +43,7 @@ type SourceStatus struct {
 	Capability          string          `json:"capability" enum:"full_within_scope|observed|sampled|estimated|backfill|reference|disabled"`
 	State               string          `json:"state" enum:"ok|behind|degraded|stale|unknown|disabled"`
 	Note                string          `json:"note,omitempty"`
+	Label               string          `json:"label,omitempty"` // what a person knows the partition by, such as a zone's hosts
 	Epoch               *string         `json:"epoch"`
 	Coverage            string          `json:"coverage"`
 	WindowEnd           *time.Time      `json:"window_end"`
@@ -135,7 +136,7 @@ func (e *Engine) SourceStates(ctx context.Context, reg *health.Registry) ([]Sour
 		}
 	}
 	now := e.Now()
-	cov, err := e.Coverage(ctx, now.Add(-time.Hour), now)
+	cov, err := e.Coverage(ctx, Scope{From: now.Add(-time.Hour), To: now})
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +150,7 @@ func (e *Engine) SourceStates(ctx context.Context, reg *health.Registry) ([]Sour
 		if !ok {
 			s = SourceStatus{Source: si.Source, Partition: si.Partition, Coverage: "unknown"}
 		}
-		s.Capability, s.Note = si.Capability, si.Note
+		s.Capability, s.Note, s.Label = si.Capability, si.Note, si.Label
 		s.State = states[si.Source+"/"+si.Partition]
 		if si.Auxiliary {
 			s.State = auxiliaryState(s, si, now)
@@ -300,6 +301,7 @@ type Storage struct {
 	Level             string           `json:"warning_level" enum:"none|warning|urgent"`
 	LastWarnedAt      *time.Time       `json:"last_warned_at"`
 	GrowthPerDay      *float64         `json:"growth_bytes_per_day"`
+	GrowthBasis       string           `json:"growth_basis" enum:"samples|stored_data|none"`
 	GrowthPerMonth    *float64         `json:"growth_bytes_per_30_days"`
 	DaysToWarn        *float64         `json:"projected_days_to_warn"`
 	DaysToUrgent      *float64         `json:"projected_days_to_urgent"`
@@ -315,7 +317,12 @@ type StorageSample struct {
 	Bytes int64     `json:"database_bytes"`
 }
 
-// Storage reports size, growth and a projection when there are at least a day of samples.
+// growthWeek is how much history a growth rate needs: shorter, the rate is a start-up's, not a trend.
+const growthWeek = 7 * 24 * time.Hour
+
+// Storage reports size, growth and projections. Growth comes from the daily size samples once they
+// span a week; before that, from the share of stored rows the last week added, since the first days'
+// samples hold a whole backfill and the space a rebuild frees and reuses.
 func (e *Engine) Storage(ctx context.Context, cfg config.Storage) (Storage, error) {
 	s := Storage{WarnGB: cfg.WarnGB, UrgentGB: cfg.UrgentGB, Categories: map[string]int64{}, EstimatedRows: map[string]int64{},
 		Samples: []StorageSample{}, Notes: []string{"sizes include indexes; nothing is deleted automatically when a threshold is passed"}}
@@ -352,28 +359,62 @@ func (e *Engine) Storage(ctx context.Context, cfg config.Storage) (Storage, erro
 		s.Samples = append(s.Samples, x)
 	}
 	rows.Close()
+	s.GrowthBasis = "none"
 	if n := len(s.Samples); n >= 2 {
 		first, last := s.Samples[max(0, n-31)], s.Samples[n-1]
-		days := last.Day.Sub(first.Day).Hours() / 24
-		if days >= 1 {
-			g := float64(last.Bytes-first.Bytes) / days
-			m := g * 30
-			s.GrowthPerDay, s.GrowthPerMonth = &g, &m
-			if g > 0 {
-				for _, t := range []struct {
-					gb  float64
-					dst **float64
-				}{{cfg.WarnGB, &s.DaysToWarn}, {cfg.UrgentGB, &s.DaysToUrgent}} {
-					if left := t.gb*1e9 - float64(s.DatabaseBytes); left > 0 {
-						d := left / g
-						*t.dst = &d
-					}
-				}
-			}
+		if span := last.Day.Sub(first.Day); span >= growthWeek {
+			g := float64(last.Bytes-first.Bytes) / (span.Hours() / 24)
+			s.GrowthPerDay, s.GrowthBasis = &g, "samples"
 		}
 	}
 	if s.GrowthPerDay == nil {
-		s.Notes = append(s.Notes, "growth and projections need samples from at least two days")
+		g, ok, err := e.storedGrowth(ctx)
+		if err != nil {
+			return s, err
+		}
+		if ok {
+			share := g * float64(s.DatabaseBytes)
+			s.GrowthPerDay, s.GrowthBasis = &share, "stored_data"
+			s.Notes = append(s.Notes, "growth is estimated from the rows the last 7 days added, until size samples span a week")
+		}
+	}
+	if g := s.GrowthPerDay; g != nil {
+		m := *g * 30
+		s.GrowthPerMonth = &m
+		if *g > 0 {
+			for _, t := range []struct {
+				gb  float64
+				dst **float64
+			}{{cfg.WarnGB, &s.DaysToWarn}, {cfg.UrgentGB, &s.DaysToUrgent}} {
+				if left := t.gb*1e9 - float64(s.DatabaseBytes); left > 0 {
+					d := left / *g
+					*t.dst = &d
+				}
+			}
+		}
+	} else {
+		s.Notes = append(s.Notes, "growth and projections need a week of stored data")
 	}
 	return s, nil
+}
+
+// storedGrowth is the share of stored rows (observations and edge rows) the last 7 days of data added,
+// per day; false while the data spans less than a week. Rows count by when their traffic happened, so a
+// backfill adds to the days it covers.
+func (e *Engine) storedGrowth(ctx context.Context) (float64, bool, error) {
+	now := e.Now()
+	var total, recent int64
+	var oldest *time.Time
+	err := e.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM tide.observations) + (SELECT count(*) FROM tide.edge_traffic),
+		(SELECT count(*) FROM tide.observations WHERE observed_at >= $1 AND observed_at < $2)
+		  + (SELECT count(*) FROM tide.edge_traffic WHERE hour >= $1 AND hour < $2),
+		LEAST((SELECT min(observed_at) FROM tide.observations), (SELECT min(hour) FROM tide.edge_traffic))`,
+		now.Add(-growthWeek), now).Scan(&total, &recent, &oldest)
+	if err != nil {
+		return 0, false, fmt.Errorf("database: measuring recent growth: %w", err)
+	}
+	if total == 0 || oldest == nil || now.Sub(*oldest) < growthWeek {
+		return 0, false, nil
+	}
+	return float64(recent) / float64(total) / 7, true, nil
 }

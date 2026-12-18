@@ -43,6 +43,7 @@ type SourceCoverage struct {
 	CaughtUpAt    *time.Time `json:"caught_up_at"`
 	NewestEventAt *time.Time `json:"newest_event_at"`
 	Note          string     `json:"note,omitempty"`
+	Label         string     `json:"label,omitempty"` // what a person knows the partition by, such as a zone's hosts
 }
 
 // GapInfo is a known or possible loss overlapping the range.
@@ -106,8 +107,9 @@ type ClassCounts struct {
 	Unknown   int64 `json:"unknown"`
 }
 
-// Engagement is browser-like traffic: requests whose client doesn't declare automation. That
-// isn't proof of a person, only the absence of a declared bot.
+// Engagement is browsers' traffic: a mainstream browser's User-Agent with no declared automation
+// and no automated behaviour. That isn't proof of a person. Visitors and sessions count only with a
+// page view, so a failed request, an API call or a probe alone is never engagement.
 type Engagement struct {
 	PageViews       Change       `json:"page_views"`
 	Visitors        VisitorCount `json:"visitors"`
@@ -119,7 +121,8 @@ type Engagement struct {
 	UnclassifiedPageViews int64 `json:"unclassified_page_views"`
 }
 
-// AutomatedBrief summarizes declared automated traffic; verification counts cover named agents only.
+// AutomatedBrief summarizes automated traffic: declared, or a browser's whose session behaved like a
+// program. Verified, failed, unverified and unidentified add up to requests.
 type AutomatedBrief struct {
 	Requests     Change       `json:"requests"`
 	Share        *float64     `json:"share_of_requests"`
@@ -127,6 +130,7 @@ type AutomatedBrief struct {
 	Agents       int64        `json:"agents"`
 	Verified     int64        `json:"verified_requests"`
 	Failed       int64        `json:"failed_verification_requests"`
+	Unverified   int64        `json:"unverified_requests"`
 	Unidentified int64        `json:"unidentified_requests"`
 	TopAgents    []AgentCount `json:"top_agents"`
 	Categories   []NamedCount `json:"categories"`
@@ -149,8 +153,10 @@ type AIReferral struct {
 	Sessions int64  `json:"sessions"`
 }
 
-// Bucket is one time bucket. Values are null before Tide had any observation. Page views,
-// visitors and sessions are browser-like; requests count every client.
+// Bucket is one time bucket. Request values are null before the filter's first request line, and
+// class-dependent ones (automated requests, page views, visitors, sessions) before its first line
+// that recorded the client: unknown, not zero. Page views, visitors and sessions are browsers';
+// requests count every client.
 type Bucket struct {
 	Start     time.Time `json:"start"`
 	Requests  *int64    `json:"requests"`
@@ -216,24 +222,37 @@ type Audience struct {
 	Countries []NamedCount `json:"countries"`
 }
 
-// RouteStats is one path or route template.
+// RouteStats is one path, as requested (sanitized), with the route template the service matched
+// most often for it; hand-written lines and the edge have no route.
 type RouteStats struct {
 	Project   *string `json:"project"`
 	Host      *string `json:"host"`
 	Path      string  `json:"path"`
+	Route     *string `json:"route"`
 	Requests  int64   `json:"requests"`
 	PageViews int64   `json:"page_views"`
 }
 
 // Project is a stable project with its names, hosts and services.
 type Project struct {
-	ID       string    `json:"id"`
-	Name     string    `json:"name"`
-	Origin   string    `json:"origin"`
-	Aliases  []string  `json:"aliases"`
-	Hosts    []string  `json:"hosts"`
-	Services []string  `json:"services"`
-	Created  time.Time `json:"created_at"`
+	ID              string          `json:"id"`
+	Name            string          `json:"name"`
+	Origin          string          `json:"origin"`
+	Aliases         []string        `json:"aliases"`
+	Hosts           []string        `json:"hosts"`
+	Services        []string        `json:"services"`
+	Created         time.Time       `json:"created_at"`
+	Instrumentation Instrumentation `json:"instrumentation"`
+}
+
+// Instrumentation says what a project logs that Tide can count, so zero is told from unknown.
+// canonical: request records that carry the client (traffic classes and engagement from
+// classified_from); legacy: only hand-written request lines (requests, never classes or visitors);
+// none: no request line at all, so every origin figure is unknown.
+type Instrumentation struct {
+	State          string     `json:"state" enum:"canonical|legacy|none"`
+	RequestsFrom   *time.Time `json:"requests_from"`
+	ClassifiedFrom *time.Time `json:"classified_from"`
 }
 
 // ProjectStats is a project's counts in the range; page views, visitors and sessions are browser-like.
@@ -320,6 +339,7 @@ type SessionSummary struct {
 	Projects     []string  `json:"projects"`
 	Class        string    `json:"traffic_class" enum:"browser|automated|other|unknown"`
 	Agent        *string   `json:"agent"`
+	Automation   *string   `json:"automation" enum:"probe|rapid"` // why a browser's session counts as automated
 }
 
 // Page is a host and path in a project.
@@ -388,6 +408,7 @@ type Event struct {
 type EventClient struct {
 	Class        string  `json:"traffic_class" enum:"browser|automated|other|unknown"`
 	Basis        string  `json:"basis" enum:"user_agent|historical|not_logged|none"`
+	Automation   *string `json:"automation" enum:"probe|rapid"` // why a browser's request counts as automated
 	Browser      *string `json:"browser"`
 	OS           *string `json:"os"`
 	Agent        *string `json:"agent"`
@@ -410,7 +431,8 @@ type List[T any] struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
-// Referrals are where sessions came from.
+// Referrals are where browsers' sessions with a page view came from, all counted in sessions:
+// external, internal and direct_or_unknown add up to those sessions (beyond the lists' 50 entries).
 type Referrals struct {
 	AI            []AIReferral   `json:"ai_referrals"`
 	External      []NamedCount   `json:"external_referrers"`

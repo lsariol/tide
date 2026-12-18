@@ -60,6 +60,11 @@
           "personal.example.com"
         ],
         "id": "personal-site",
+        "instrumentation": {
+          "classified_from": "2026-03-02T12:00:00Z",
+          "requests_from": "2026-03-02T12:00:00Z",
+          "state": "canonical"
+        },
         "name": "Personal site",
         "origin": "config",
         "services": [
@@ -80,19 +85,19 @@
         "audience": {
           "browsers": [
             {
-              "count": 4,
+              "count": 1,
               "name": "firefox"
             }
           ],
           "countries": [
             {
-              "count": 4,
+              "count": 1,
               "name": "unknown"
             }
           ],
           "operating_systems": [
             {
-              "count": 4,
+              "count": 1,
               "name": "linux"
             }
           ]
@@ -567,28 +572,32 @@
             "page_views": 2,
             "path": "/",
             "project": "personal-site",
-            "requests": 2
+            "requests": 2,
+            "route": "/"
           },
           {
             "host": "personal.example.com",
             "page_views": 1,
             "path": "/about",
             "project": "personal-site",
-            "requests": 1
+            "requests": 1,
+            "route": "/about"
           },
           {
             "host": "personal.example.com",
             "page_views": 0,
             "path": "/api/status",
             "project": "personal-site",
-            "requests": 1
+            "requests": 1,
+            "route": "/api/status"
           },
           {
             "host": "personal.example.com",
             "page_views": 1,
             "path": "/projects",
             "project": "personal-site",
-            "requests": 1
+            "requests": 1,
+            "route": "/projects"
           }
         ],
         "traffic_classes": {

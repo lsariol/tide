@@ -618,9 +618,9 @@ func storeEvent(ctx context.Context, tx pgx.Tx, e event) error {
 		referrer_host, referrer_path, ray_id, request_id, has_origin, has_edge, merge_state, ip_trust, ip_conflict, visitor_id,
 		excluded, is_page_view, page_view_basis, meaningful, background, static, legacy, sampled, sample_interval,
 		security_action, security_source, rule_id, auth_allowed, auth_app, related_event_id, outcome, ua_class, ua_browser,
-		ua_os, country, attrs, sources, agent_id, agent_category, agent_token, agent_verification, client_basis, referrer_service)
+		ua_os, country, attrs, sources, agent_id, agent_category, agent_token, agent_verification, client_basis, referrer_service, automation)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,
-		$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58)
+		$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,NULL)
 		ON CONFLICT (id) DO UPDATE SET seq = EXCLUDED.seq, kind = EXCLUDED.kind, occurred_at = EXCLUDED.occurred_at,
 		project_id = EXCLUDED.project_id, service = EXCLUDED.service, host = EXCLUDED.host, method = EXCLUDED.method,
 		path = EXCLUDED.path, route = EXCLUDED.route, event_name = EXCLUDED.event_name, action = EXCLUDED.action,
@@ -639,7 +639,7 @@ func storeEvent(ctx context.Context, tx pgx.Tx, e event) error {
 		country = EXCLUDED.country, attrs = EXCLUDED.attrs, sources = EXCLUDED.sources, agent_id = EXCLUDED.agent_id,
 		agent_category = EXCLUDED.agent_category, agent_token = EXCLUDED.agent_token,
 		agent_verification = EXCLUDED.agent_verification, client_basis = EXCLUDED.client_basis,
-		referrer_service = EXCLUDED.referrer_service,
+		referrer_service = EXCLUDED.referrer_service, automation = NULL,
 		session_id = CASE WHEN tide.events.visitor_id IS DISTINCT FROM EXCLUDED.visitor_id THEN NULL ELSE tide.events.session_id END`,
 		e.ID, e.Seq, string(e.Kind), e.Time, ns(e.ProjectID), ns(e.Service), ns(e.Host), ns(e.Method), ns(e.Path),
 		ns(e.Route), ns(e.EventName), ns(e.Action), e.Status, e.OriginStatus, e.EdgeStatus, e.Duration, ns(e.ContentType),
@@ -700,13 +700,15 @@ type sessionRow struct {
 	domain.SessionEvent
 	project, referrer, class, agent string
 	pageView                        bool
+	kind                            string
+	status                          int
 }
 
 // groupSQL is an event's client group: each automated client gets its own, requests from clients
 // that are neither a browser nor declared automation share 'u', and browsers share 'h' with the
 // events that carry no client (sign-in decisions, custom events), so a script never joins or
-// splits a person's session.
-const groupSQL = `CASE WHEN ua_class = 'automated' THEN 'a:' || COALESCE(agent_id, '~' || agent_token, '~')
+// splits a person's session. A browser request its session's behaviour made automated stays in 'h'.
+const groupSQL = `CASE WHEN ua_class = 'automated' AND automation IS NULL THEN 'a:' || COALESCE(agent_id, '~' || agent_token, '~')
 	WHEN ua_class = 'other' OR (kind = 'http' AND ua_class = 'unknown') THEN 'u' ELSE 'h' END`
 
 func (p *Processor) resessionVisitor(ctx context.Context, tx pgx.Tx, visitor string, changed time.Time) error {
@@ -784,9 +786,17 @@ func clearGroup(ctx context.Context, tx pgx.Tx, visitor, group string, changed t
 // resessionGroup recomputes one client group's sessions from where clearGroup left off.
 func (p *Processor) resessionGroup(ctx context.Context, tx pgx.Tx, visitor string, gs groupStart) error {
 	group, lo, hasEarlier := gs.group, gs.lo, gs.hasEarlier
+	if group == "h" {
+		// Behaviour is judged again for every session recomputed here, so a verdict never outlives its session.
+		if _, err := tx.Exec(ctx, `UPDATE tide.events SET ua_class = 'browser', agent_category = NULL, automation = NULL
+			WHERE visitor_id = $1 AND automation IS NOT NULL AND occurred_at >= $2`, visitor, lo); err != nil {
+			return fmt.Errorf("database: clearing automation verdicts: %w", err)
+		}
+	}
 	// A session that started before lo can't have ended after it, or lo would be inside it.
 	rows, err := tx.Query(ctx, `SELECT id, seq, occurred_at, COALESCE(host, ''), COALESCE(path, ''), COALESCE(referrer_host, ''),
-		COALESCE(referrer_path, ''), COALESCE(project_id, ''), COALESCE(referrer, ''), is_page_view, ua_class, COALESCE(agent_id, '')
+		COALESCE(referrer_path, ''), COALESCE(project_id, ''), COALESCE(referrer, ''), is_page_view, ua_class, COALESCE(agent_id, ''),
+		kind, COALESCE(status, 0)
 		FROM tide.events WHERE visitor_id = $1 AND meaningful AND occurred_at >= $2 AND `+groupSQL+` = $3
 		ORDER BY occurred_at, seq`, visitor, lo, group)
 	if err != nil {
@@ -794,7 +804,8 @@ func (p *Processor) resessionGroup(ctx context.Context, tx pgx.Tx, visitor strin
 	}
 	evs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (sessionRow, error) {
 		var s sessionRow
-		err := r.Scan(&s.ID, &s.Seq, &s.Time, &s.Host, &s.Path, &s.RefHost, &s.RefPath, &s.project, &s.referrer, &s.pageView, &s.class, &s.agent)
+		err := r.Scan(&s.ID, &s.Seq, &s.Time, &s.Host, &s.Path, &s.RefHost, &s.RefPath, &s.project, &s.referrer, &s.pageView, &s.class, &s.agent,
+			&s.kind, &s.status)
 		s.Time = s.Time.UTC()
 		return s, err
 	})
@@ -824,26 +835,34 @@ func (p *Processor) resessionGroup(ctx context.Context, tx pgx.Tx, visitor strin
 		id := domain.SessionID(visitor, start.ID)
 		ids := make([]string, len(part))
 		classes := map[string]bool{}
+		var hits []domain.Hit
 		for j, g := range part {
 			ids[j] = g.ID
-			classes[byID[g.ID].class] = true
+			e := byID[g.ID]
+			classes[e.class] = true
+			if e.kind == string(domain.KindHTTP) && e.class == domain.ClassBrowser {
+				hits = append(hits, domain.Hit{Time: e.Time, Path: e.Path, Status: e.status, PageView: e.pageView})
+			}
 		}
-		class := domain.ClassUnknown
+		class, automation := domain.ClassUnknown, ""
 		switch {
 		case strings.HasPrefix(group, "a:"):
 			class = domain.ClassAutomated
 		case group == "h" && classes[domain.ClassBrowser]:
 			class = domain.ClassBrowser
+			if automation = domain.SessionAutomation(hits); automation != "" {
+				class = domain.ClassAutomated
+			}
 		case classes[domain.ClassOther]:
 			class = domain.ClassOther
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO tide.sessions (id, visitor_id, started_at, ended_at, events, page_views, entry_event_id,
 			exit_event_id, entry_project, entry_host, entry_path, exit_project, exit_host, exit_path, referrer, referrer_host, is_returning,
-			client_group, traffic_class, agent_id, referrer_service)
-			VALUES ($1, $2, $3, $4, 0, 0, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+			client_group, traffic_class, agent_id, referrer_service, automation)
+			VALUES ($1, $2, $3, $4, 0, 0, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
 			id, visitor, start.Time, end.Time, first.ID, last.ID, ns(first.project), ns(first.Host), ns(first.Path),
 			ns(last.project), ns(last.Host), ns(last.Path), ns(first.referrer), ns(first.RefHost), hasEarlier || i > 0,
-			group, class, ns(start.agent), ns(domain.AIServiceOf(first.RefHost)))
+			group, class, ns(start.agent), ns(domain.AIServiceOf(first.RefHost)), ns(automation))
 		if err != nil {
 			return fmt.Errorf("database: storing a session: %w", err)
 		}
@@ -854,6 +873,13 @@ func (p *Processor) resessionGroup(ctx context.Context, tx pgx.Tx, visitor strin
 		if _, err := tx.Exec(ctx, `UPDATE tide.events SET session_id = $1 WHERE visitor_id = $2 AND NOT meaningful
 			AND session_id IS NULL AND occurred_at BETWEEN $3 AND $4 AND `+groupSQL+` = $5`, id, visitor, start.Time, end.Time, group); err != nil {
 			return fmt.Errorf("database: attaching context to a session: %w", err)
+		}
+		if automation != "" {
+			// Its browser requests, context included, count as automated from here on; the User-Agent's verdict is the reset above's.
+			if _, err := tx.Exec(ctx, `UPDATE tide.events SET ua_class = 'automated', agent_category = $2, automation = $3
+				WHERE session_id = $1 AND ua_class = 'browser'`, id, domain.CatUndeclared, automation); err != nil {
+				return fmt.Errorf("database: marking a session's requests automated: %w", err)
+			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tide.sessions s SET events = c.n, page_views = c.pv, projects = c.projects
 			FROM (SELECT count(*) AS n, count(*) FILTER (WHERE is_page_view) AS pv,

@@ -69,12 +69,7 @@
           "name": "search.example.net"
         }
       ],
-      "internal_referrers": [
-        {
-          "count": 1,
-          "name": "personal.example.com"
-        }
-      ],
+      "internal_referrers": [],
       "landing_pages": [
         {
           "page": {

@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -348,5 +349,94 @@ func TestEdgeExclusionsAndHostsFollowTheSettings(t *testing.T) {
 		if got[k] != w {
 			t.Errorf("after the rebuild, %s: %s, want %s", k, got[k], w)
 		}
+	}
+}
+
+// apply derives records as the feed would deliver them, in one batch.
+func (h *harness) apply(t *testing.T, recs []blackbox.Record) {
+	t.Helper()
+	var obs []domain.Observation
+	for _, r := range recs {
+		o, v, reason := h.runner.Norm.Blackbox(r, testdb.JourneyEpoch)
+		if v != Accepted {
+			t.Fatal(reason)
+		}
+		obs = append(obs, o)
+	}
+	err := h.db.Store.InBatch(context.Background(), h.runner.Generation, func(tx pgx.Tx) error {
+		_, err := h.runner.Proc.Apply(context.Background(), tx, obs)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBrowserSessionsThatProbeOrRaceCountAsAutomated(t *testing.T) {
+	h := newHarness(t, testdb.JourneySettings)
+	base := testdb.JourneyFeed()[0][0]
+	start := testdb.JourneyDay.Add(9 * time.Hour)
+	ff := "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+	id := int64(300)
+	request := func(ip string, after time.Duration, path string, status int) blackbox.Record {
+		id++
+		r := base
+		r.ID, r.TS = id, start.Add(after)
+		r.Attrs = []byte(fmt.Sprintf(`{"schema_version":1,"event":"http","action":"request","host":"personal.example.com","method":"GET",
+			"path":%q,"status":%d,"content_type":"text/html","client_ip":%q,"user_agent":%q}`, path, status, ip, ff))
+		return r
+	}
+	const prober, racer, reader = "203.0.113.21", "203.0.113.22", "203.0.113.23"
+	recs := []blackbox.Record{
+		request(prober, 0, "/", 200),
+		request(prober, 2*time.Second, "/.env", 404),
+		request(prober, 3*time.Second, "/wp-login.php", 404),
+		// A person who mistypes an address is still a person.
+		request(reader, 0, "/", 200),
+		request(reader, time.Minute, "/abuot", 404),
+		request(reader, 2*time.Minute, "/about", 200),
+	}
+	for i := 0; i < 25; i++ {
+		recs = append(recs, request(racer, time.Duration(i)*700*time.Millisecond, fmt.Sprintf("/p/%d", i), 200))
+	}
+	h.apply(t, recs)
+
+	session := func(ip string) (class, automation string) {
+		t.Helper()
+		if err := h.db.Store.Write.QueryRow(context.Background(), `SELECT traffic_class, COALESCE(automation, '') FROM tide.sessions
+			WHERE visitor_id = $1`, visitorOf(ip)).Scan(&class, &automation); err != nil {
+			t.Fatalf("session of %s: %v", ip, err)
+		}
+		return class, automation
+	}
+	for ip, want := range map[string][2]string{prober: {"automated", "probe"}, racer: {"automated", "rapid"}, reader: {"browser", ""}} {
+		if c, a := session(ip); c != want[0] || a != want[1] {
+			t.Errorf("%s: session %s/%q, want %s/%q", ip, c, a, want[0], want[1])
+		}
+	}
+	// Every request of a flagged session counts as automated, under its own category; the person's stay browser requests.
+	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events WHERE visitor_id = ANY($1) AND (ua_class <> 'automated'
+		OR agent_category <> 'undeclared_automation' OR automation IS NULL)`, []string{visitorOf(prober), visitorOf(racer)}); n != 0 {
+		t.Errorf("%d requests of flagged sessions not marked automated", n)
+	}
+	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events WHERE visitor_id = $1 AND ua_class = 'browser' AND automation IS NULL`,
+		visitorOf(reader)); n != 3 {
+		t.Errorf("reader's browser requests: %d", n)
+	}
+
+	// A request arriving later joins the flagged session and is marked too.
+	h.apply(t, []blackbox.Record{request(prober, 10*time.Second, "/contact", 200)})
+	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.events WHERE visitor_id = $1 AND automation = 'probe'`, visitorOf(prober)); n != 4 {
+		t.Errorf("prober's marked requests after a late one: %d", n)
+	}
+	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.sessions WHERE visitor_id = $1`, visitorOf(prober)); n != 1 {
+		t.Errorf("prober's sessions: %d", n)
+	}
+
+	// Deriving everything again gives the same verdicts.
+	want := snapshot(t, h)
+	h.rederive(t)
+	if got := snapshot(t, h); got != want {
+		t.Errorf("a rebuild changed the verdicts:\nwant %s\ngot  %s", want, got)
 	}
 }

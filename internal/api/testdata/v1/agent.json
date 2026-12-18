@@ -269,6 +269,7 @@
             "agent": "gptbot",
             "agent_category": "ai_crawler",
             "agent_token": "GPTBot",
+            "automation": null,
             "basis": "user_agent",
             "browser": null,
             "os": null,
@@ -325,6 +326,7 @@
             "agent": "gptbot",
             "agent_category": "ai_crawler",
             "agent_token": "GPTBot",
+            "automation": null,
             "basis": "user_agent",
             "browser": null,
             "os": null,
@@ -381,6 +383,7 @@
             "agent": "gptbot",
             "agent_category": "ai_crawler",
             "agent_token": "GPTBot",
+            "automation": null,
             "basis": "user_agent",
             "browser": null,
             "os": null,
@@ -437,6 +440,7 @@
             "agent": "gptbot",
             "agent_category": "ai_crawler",
             "agent_token": "GPTBot",
+            "automation": null,
             "basis": "user_agent",
             "browser": null,
             "os": null,
@@ -526,28 +530,32 @@
           "page_views": 1,
           "path": "/",
           "project": "example-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/"
         },
         {
           "host": "www.example.com",
           "page_views": 1,
           "path": "/docs",
           "project": "example-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/docs"
         },
         {
           "host": "www.example.com",
           "page_views": 1,
           "path": "/guide",
           "project": "example-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/guide"
         },
         {
           "host": "www.example.com",
           "page_views": 0,
           "path": "/robots.txt",
           "project": "example-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/robots.txt"
         }
       ],
       "trend": [

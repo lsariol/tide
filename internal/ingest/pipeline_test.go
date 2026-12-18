@@ -275,10 +275,10 @@ func snapshot(t *testing.T, h *harness) string {
 	t.Helper()
 	rows, err := h.db.Store.Write.Query(context.Background(), `SELECT
 		(SELECT json_agg(e ORDER BY e.id) FROM (SELECT id, kind, occurred_at, project_id, host, path, visitor_id, session_id,
-		   is_page_view, meaningful, excluded, related_event_id, ua_class, agent_id, agent_verification, referrer_service
+		   is_page_view, meaningful, excluded, related_event_id, ua_class, agent_id, agent_verification, referrer_service, automation
 		   FROM tide.events) e)::text,
 		(SELECT json_agg(s ORDER BY s.id) FROM (SELECT id, visitor_id, started_at, ended_at, events, page_views, entry_path, exit_path,
-		   projects, is_returning, client_group, traffic_class, agent_id, referrer_service FROM tide.sessions) s)::text,
+		   projects, is_returning, client_group, traffic_class, agent_id, referrer_service, automation FROM tide.sessions) s)::text,
 		(SELECT json_agg(v ORDER BY v.id) FROM (SELECT id, epoch, first_seen, last_seen, events, page_views, sessions FROM tide.visitors) v)::text`)
 	if err != nil {
 		t.Fatal(err)

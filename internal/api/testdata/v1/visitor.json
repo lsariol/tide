@@ -79,6 +79,7 @@
       "recent_sessions": [
         {
           "agent": null,
+          "automation": null,
           "ended_at": "2026-03-02T14:00:00Z",
           "entry": {
             "host": "personal.example.com",
@@ -107,6 +108,7 @@
         },
         {
           "agent": "curl",
+          "automation": null,
           "ended_at": "2026-03-02T12:04:00Z",
           "entry": {
             "host": "personal.example.com",
@@ -135,6 +137,7 @@
         },
         {
           "agent": null,
+          "automation": null,
           "ended_at": "2026-03-02T12:33:00Z",
           "entry": {
             "host": "personal.example.com",

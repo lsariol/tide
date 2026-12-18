@@ -54,13 +54,13 @@ func (e *Engine) VisitorDetail(ctx context.Context, id string) (VisitorDetail, e
 
 const sessionColumns = `s.id, s.visitor_id, s.started_at, s.ended_at, s.events, s.page_views, s.is_returning,
 	s.entry_project, s.entry_host, s.entry_path, s.exit_project, s.exit_host, s.exit_path, s.referrer, s.referrer_service, s.projects,
-	s.traffic_class, s.agent_id`
+	s.traffic_class, s.agent_id, s.automation`
 
 func scanSession(r pgx.CollectableRow) (SessionSummary, error) {
 	var s SessionSummary
 	err := r.Scan(&s.ID, &s.VisitorID, &s.Start, &s.End, &s.Events, &s.PageViews, &s.Returning,
 		&s.Entry.Project, &s.Entry.Host, &s.Entry.Path, &s.Exit.Project, &s.Exit.Host, &s.Exit.Path, &s.Referrer, &s.AIService, &s.Projects,
-		&s.Class, &s.Agent)
+		&s.Class, &s.Agent, &s.Automation)
 	s.Start, s.End = s.Start.UTC(), s.End.UTC()
 	s.DurationS = int64(s.End.Sub(s.Start).Seconds())
 	s.VisitorLabel = domain.VisitorLabel(s.VisitorID)
@@ -208,24 +208,23 @@ func (e *Engine) Events(ctx context.Context, f Filter) (List[Event], error) {
 	return out, e.attachRefs(ctx, out.Items)
 }
 
-// Referrals are referrers, landing pages and sessions without a referrer, for browser-like traffic.
+// Referrals are where browsers' sessions with a page view came from, and where they landed: every
+// figure counts those sessions, so external, internal and direct or unknown add up to them.
 func (e *Engine) Referrals(ctx context.Context, f Filter) (Referrals, error) {
 	var r Referrals
 	var err error
 	if r.AI, err = e.aiReferrals(ctx, f); err != nil {
 		return r, err
 	}
-	if r.External, err = e.externalReferrers(ctx, f, 50); err != nil {
+	if r.External, err = e.referrers(ctx, f, false, 50); err != nil {
 		return r, err
 	}
-	w := eventWhere(f, f.From, f.To)
-	w.add(pageView + " AND e.referrer_host IS NOT NULL AND (e.referrer_host = e.host OR e.referrer_host IN " + knownHosts + ")")
-	if r.Internal, err = e.named(ctx, `SELECT e.referrer_host, count(*) FROM tide.events e WHERE `+w.sql()+` GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 50`, w.args...); err != nil {
+	if r.Internal, err = e.referrers(ctx, f, true, 50); err != nil {
 		return r, err
 	}
 	sw := sessionWhere(f, f.From, f.To)
-	sw.add("s.traffic_class = 'browser'")
-	if err := e.DB.QueryRow(ctx, `SELECT count(*) FROM tide.sessions s WHERE `+sw.sql()+` AND s.referrer IS NULL`, sw.args...).Scan(&r.DirectUnknown); err != nil {
+	sw.add(engagedSession)
+	if err := e.DB.QueryRow(ctx, `SELECT count(*) FROM tide.sessions s WHERE `+sw.sql()+` AND s.referrer_host IS NULL`, sw.args...).Scan(&r.DirectUnknown); err != nil {
 		return r, fmt.Errorf("database: counting direct sessions: %w", err)
 	}
 	rows, err := e.DB.Query(ctx, `SELECT s.entry_project, s.entry_host, s.entry_path, count(*) FROM tide.sessions s WHERE `+sw.sql()+`
@@ -274,7 +273,7 @@ func (e *Engine) Transitions(ctx context.Context, f Filter) (Transitions, error)
 		t.Flows = []Flow{}
 	}
 	ow := eventWhere(Filter{}, f.From, f.To)
-	ow.add("e.visitor_id IS NOT NULL AND e.project_id IS NOT NULL AND e.meaningful AND e.excluded IS NULL AND " + browserOnly)
+	ow.add("e.visitor_id IS NOT NULL AND e.project_id IS NOT NULL AND e.excluded IS NULL AND " + pageView)
 	rows, err = e.DB.Query(ctx, `WITH vp AS (SELECT DISTINCT e.visitor_id, e.project_id FROM tide.events e WHERE `+ow.sql()+`)
 		SELECT a.project_id, b.project_id, count(*) FROM vp a JOIN vp b ON a.visitor_id = b.visitor_id AND a.project_id < b.project_id
 		GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2 LIMIT 50`, ow.args...)

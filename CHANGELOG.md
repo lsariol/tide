@@ -2,6 +2,33 @@
 
 All notable changes to Tide. Versions follow [semantic versioning](https://semver.org).
 
+## v0.1.3 (2026-12-18)
+
+Accuracy corrections from the first look at production figures: engagement counts real visits in consistent units, automation behind a browser's User-Agent is recognized, and comparisons, gaps and storage forecasts respect what Tide actually measured.
+
+### Added
+- **Undeclared automation.** A browser session that probes for files no site has (`/.env`, `/.git/`, `/wp-login.php`, `.php` scripts and the like, answered with a 4xx) or fetches 20 pages within 20 seconds is automated, in the new category `undeclared_automation`. Its requests and its session say which rule flagged it, in `client.automation` and `session.automation` (`probe` or `rapid`). The verdict is judged again whenever the session changes, so a late request can add to it or clear it.
+- **`instrumentation`** on each project: `canonical`, `legacy` or `none`, with when its request lines and its classified lines start. A project with no request lines Tide can count also gets a coverage note: its origin figures are unknown, not zero.
+- **`unverified_requests`** in the overview's `automated` section, beside verified and failed.
+- **`route`** on each of `/v1/traffic`'s `top_routes`: the route template the path was served by, when the service logs one.
+- **`growth_basis`** in `/v1/storage`: `samples`, `stored_data` or `none`.
+- **`label`** on Cloudflare's sources in `/v1/sources`, `/v1/status` and coverage: the zone's first hostname, so a partition is recognizable without its zone ID.
+
+### Fixed
+- **Visitors and sessions count only with a page view.** A failed request, a probe or an API call alone no longer makes an engaged visitor or session, and landing pages come from those sessions only.
+- **The audience counts visitors.** Browsers, operating systems and countries in `/v1/traffic` and `/v1/projects/{id}` counted requests; they now count visitors.
+- **Acquisition counts sessions throughout.** External referrers, internal referrers and direct or unknown visits are all engaged sessions, so together they equal the sessions started. Referrers counted page views before.
+- **Internal referrers.** A referrer on the entry host's `www.` form or on any host in the settings (projects, `exclusions.hosts`, Cloudflare zones) is internal. Before, `www.` forms and other own sites showed as external referrers.
+- **Top routes** are grouped by path. A catch-all route template no longer merges every page into one row while other rows show raw paths.
+- **Previous-period comparisons and trends respect coverage.** A previous value is `null` unless every project in the answer was measured throughout the previous period: requests from its first request line, traffic classes and engagement from its first line that recorded the client. Trend buckets before that are `null`, not zero.
+- **Gaps follow the answer's scope.** A gap in a container of an ignored project (`ignore_projects`) no longer makes answers partial, and an answer about one project counts only gaps in its own containers, or gaps that can't be placed.
+- **Storage forecasts** wait for a week of data. Two days of samples, the first holding a whole backfill, gave meaningless rates; until samples span a week, growth is estimated from the rows the last 7 days of traffic added.
+- **The `host` filter** on the overview and referrals now applies to sessions and engagement, by the session's entry host.
+
+### Changed
+- **Migration `00006_undeclared_automation.sql`** adds `automation` to events and sessions. Run `tide rebuild --apply` after upgrading so stored sessions are judged.
+- **The one-time Sonar import script is removed**, with its README section. The imported hours stay in `tide.edge_history`.
+
 ## v0.1.2 (2026-12-17)
 
 Operational traffic: every hostname's collected traffic in one answer, excluded requests included, so Tide can be the only source of HTTP traffic figures. Earlier hourly history from Sonar can be imported once for the days before Tide's own edge estimates.

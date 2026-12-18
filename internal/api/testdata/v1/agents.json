@@ -407,35 +407,40 @@
           "page_views": 1,
           "path": "/docs",
           "project": "example-site",
-          "requests": 2
+          "requests": 2,
+          "route": "/docs"
         },
         {
           "host": "www.example.com",
           "page_views": 1,
           "path": "/",
           "project": "example-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/"
         },
         {
           "host": "personal.example.com",
           "page_views": 0,
           "path": "/api/status",
           "project": "personal-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/api/status"
         },
         {
           "host": "www.example.com",
           "page_views": 1,
           "path": "/guide",
           "project": "example-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/guide"
         },
         {
           "host": "www.example.com",
           "page_views": 0,
           "path": "/robots.txt",
           "project": "example-site",
-          "requests": 1
+          "requests": 1,
+          "route": "/robots.txt"
         }
       ],
       "trend": [
