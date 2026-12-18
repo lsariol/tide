@@ -437,8 +437,7 @@ func (e *Engine) Projects(ctx context.Context, f Filter) ([]ProjectSummary, erro
 		COALESCE((SELECT array_agg(alias ORDER BY alias) FROM tide.project_aliases a WHERE a.project_id = p.id), '{}'),
 		COALESCE((SELECT array_agg(host ORDER BY host) FROM tide.project_hosts h WHERE h.project_id = p.id AND NOT h.conflict), '{}'),
 		COALESCE((SELECT array_agg(service ORDER BY service) FROM tide.project_services s WHERE s.project_id = p.id), '{}'),
-		(SELECT min(occurred_at) FROM tide.events WHERE project_id = p.id AND kind = 'http'),
-		(SELECT min(occurred_at) FROM tide.events WHERE project_id = p.id AND kind = 'http' AND NOT legacy)
+		`+firstRequest+`, `+firstClassified+`
 		FROM tide.projects p ORDER BY p.id`)
 	if err != nil {
 		return nil, fmt.Errorf("database: listing projects: %w", err)
