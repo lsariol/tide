@@ -6,16 +6,16 @@ Tide is a self-hosted, privacy-conscious analytics service for a small set of we
 
 - **No tracking script.** Tide reads what the services already log, through [Blackbox](https://github.com/lsariol/blackbox)'s log feed. Optionally it adds Cloudflare Access sign-in decisions and sampled Cloudflare security events. Nothing runs in visitors' browsers.
 - **One event per request.** Each logged request becomes one event. Replays, restarts and overlapping polls never count anything twice.
-- **Automated traffic, named.** Each request's User-Agent says whether it came from a browser, an automated client (a crawler, an AI agent, a monitor, a command-line tool or a headless browser), other software, or nothing at all. About 85 known agents are named with their operator and purpose, and unknown ones that call themselves a bot are counted apart. Browser traffic isn't assumed to be human: it's only traffic from a mainstream browser that doesn't declare automation.
+- **Automated traffic, named.** Each request's User-Agent says whether it came from a browser, an automated client (a crawler, an AI agent, a monitor, a command-line tool or a headless browser), other software, or nothing at all. About 85 known agents are named with their operator and purpose, and unknown ones that call themselves a bot are counted apart. Browser traffic isn't assumed to be human: it's only traffic from a mainstream browser that doesn't declare automation. A browser session whose behaviour no person produces, probing for files no site has (`/.env`, `/wp-login.php`) or fetching twenty pages within twenty seconds, counts as undeclared automation, with the rule that flagged it.
 - **Declared versus verified.** Anyone can copy a crawler's name. Where an operator publishes the addresses its agent uses (Google, Bing, OpenAI, Anthropic, Perplexity, Apple, DuckDuckGo and Common Crawl), Tide checks each request against that list and records it as verified or failed. Other agents stay unverified.
-- **Engagement apart from automation.** Page views, visitors and sessions in the engagement figures count browser traffic only. Software that is neither a browser nor declared automation, and requests whose client wasn't seen, are almost always scripts: their page views are reported apart as unclassified. Every automated client has its own sessions, and so do those other clients, so a crawler or script on the same address as a person never joins or splits that person's visit. Visits that arrive from an AI service's link (ChatGPT, Perplexity, Claude, Gemini, Copilot and others) are counted as AI referrals.
+- **Engagement apart from automation.** Page views, visitors and sessions in the engagement figures count browser traffic only, and a visitor or session counts only with at least one page view: a failed request, a probe or an API call alone isn't a visit. Software that is neither a browser nor declared automation, and requests whose client wasn't seen, are almost always scripts: their page views are reported apart as unclassified. Every automated client has its own sessions, and so do those other clients, so a crawler or script on the same address as a person never joins or splits that person's visit. Visits that arrive from an AI service's link (ChatGPT, Perplexity, Claude, Gemini, Copilot and others) are counted as AI referrals.
 - **Cloudflare's edge view, kept apart.** With the Cloudflare analytics token, Tide also reads Cloudflare's hourly estimate of every request the zone served, cached ones included, from the analytics available on the Free plan. These estimates are reported beside the origin's counts and never added to them. The edge has no client addresses, so only the user-agent, path and host exclusions apply there: what they leave out (a monitor's checks, a private tool's hostname) is counted apart by reason, at the edge and at the origin, so the whole of the traffic stays visible. A host that isn't listed under a project but is the `www.` form of one counts for that project.
-- **Operational and audience views of the same traffic.** The audience figures leave out what the exclusions say (monitors, your own address, health checks, private hostnames). The operational view, `/v1/hosts`, counts everything Tide collected for every hostname and project, with what was excluded itemized by reason, so the two always reconcile: a host's requests are its included plus its excluded ones. Hourly traffic kept by an earlier collector can be imported once for the time before Tide's own edge estimates begin; it's labeled as imported, keeps only the figures that collector had, and never overlaps Tide's own.
+- **Operational and audience views of the same traffic.** The audience figures leave out what the exclusions say (monitors, your own address, health checks, private hostnames), and a referrer on any of the hosts in the settings is internal, never an external source. The operational view, `/v1/hosts`, counts everything Tide collected for every hostname and project, with what was excluded itemized by reason, so the two always reconcile: a host's requests are its included plus its excluded ones. Hourly traffic kept by an earlier collector, imported once into `tide.edge_history` for the time before Tide's own edge estimates begin, is labeled as imported, keeps only the figures that collector had, and never overlaps Tide's own.
 - **Visitors without storing who they are.** A visitor is a keyed hash (HMAC-SHA256) of the client address within a fixed 90-day window, shown as an opaque label such as `Visitor #A82F…`. IDs never link across windows. Each request's address is kept in a table the API's read-only database role can't open. The one address behind each visitor is kept for the visitor detail endpoint, the only answer that shows it, and every read of it is audited.
 - **Sessions with their evidence.** A session continues within 15 minutes of activity. It extends to 60 minutes only on the same page, or with an observed referrer from the page before. Late events recompute the sessions they touch. Each step in a journey says whether it was observed (a referrer) or inferred (chronology).
-- **Honest coverage.** Every answer says which sources it rests on, whether they were current, sampled or failing, and which known gaps fall in its range. Unknown values are `null`, never zero.
+- **Honest coverage.** Every answer says which sources it rests on, whether they were current, sampled or failing, and which known gaps fall in its range, counting a gap only where it bears on the answer. Unknown values are `null`, never zero: a project that writes no request line Tide can count says so, and a comparison with the previous period, or a point in a trend, is `null` where the project wasn't yet measured.
 - **Rebuilds and deletion.** `tide rebuild` derives everything again from stored observations, as a dry run first. `tide forget` deletes one address's data and keeps replays from bringing it back.
-- **Storage warnings, no surprises.** It writes a warning to stdout once a day above 4 GB, and once an hour above 5 GB. It never deletes data to make room.
+- **Storage warnings, no surprises.** It writes a warning to stdout once a day above 4 GB, and once an hour above 5 GB. It never deletes data to make room. Growth and projections wait for a week of data, so a first backfill doesn't read as a trend.
 
 ### How it works
 
@@ -48,18 +48,18 @@ Tide listens on port 4040 on its Docker network and is never published. It answe
 | `GET /v1/openapi.json` | The OpenAPI 3.1 description of every endpoint and type |
 | `GET /v1/status` | Source and lease health, gaps, storage level and what needs attention |
 | `GET /v1/sources` | Each source partition: position, delay, quiet time, backfill progress, durable and runtime counters |
-| `GET /v1/storage` | Database size by category, growth, projections and the oldest data |
+| `GET /v1/storage` | Database size by category, growth and what it's based on, projections and the oldest data |
 | `GET /v1/overview` | Requests by traffic class, browser engagement (page views, visitors, sessions, pages per session, single-page ratio, median duration) with unclassified page views apart, automated traffic and its top agents, AI referrals and the edge estimate, each with the previous period where it applies, top projects and referrers, and a trend |
-| `GET /v1/traffic` | Requests per bucket, methods, status classes, traffic classes and how they were decided, origin latency, bytes, audience, routes, and the edge's estimate in full |
+| `GET /v1/traffic` | Requests per bucket, methods, status classes, traffic classes and how they were decided, origin latency, bytes, the audience in visitors, paths with their route, and the edge's estimate in full |
 | `GET /v1/agents` | Automated traffic: totals, verification, categories, operators, each named agent's requests, pages, errors, bytes and projects, unnamed bots by the name they declare, paths, projects, a trend and the edge estimate |
 | `GET /v1/agents/{id}` | One agent from the catalog: its counts, paths, projects, a trend, recent requests and its edge estimate |
 | `GET /v1/catalog` | The agents Tide recognizes, the categories, the AI services it counts referrals from, and each address list with its state |
 | `GET /v1/hosts` | Operational traffic for every hostname and project: all requests Tide collected at the edge and at the origin, excluded ones included and itemized by reason, status classes, bytes, cache hits and a trend, with what covers each bucket |
-| `GET /v1/projects`, `GET /v1/projects/{id}` | Projects with their aliases, hosts and services, and one project's traffic and custom events |
+| `GET /v1/projects`, `GET /v1/projects/{id}` | Projects with their aliases, hosts, services and instrumentation, and one project's traffic and custom events |
 | `GET /v1/visitors`, `GET /v1/visitors/{id}` | Visitors active in a range, and one visitor's addresses and recent sessions |
 | `GET /v1/sessions`, `GET /v1/sessions/{id}` | Sessions that started in a range, and one session's timeline and transitions |
 | `GET /v1/events` | Normalized events with their source references |
-| `GET /v1/referrals` | External and internal referrers, landing pages, and direct or unknown sessions |
+| `GET /v1/referrals` | Engaged sessions by external referrer, internal referrer (one of the settings' hosts) or none, and by landing page; each adds up to the sessions |
 | `GET /v1/transitions` | Directed moves between projects and hosts, observed versus inferred, and visitor overlap |
 | `GET /v1/security` | Access decisions and sampled security actions |
 
@@ -95,19 +95,6 @@ Every analytical answer has the same envelope:
 - **`trend`**: the buckets with traffic. The answer's `buckets` say what covers each bucket (`edge_hours`, `historical_hours`, `origin_observed`), so a bucket missing from a trend is zero where it's covered and unknown where it isn't. `edge_coverage` says where Tide's own edge estimates start and where imported hours end.
 
 Edge and origin figures are never added together, and an imported hour is never counted once Tide's own estimates cover it.
-
-### Importing earlier traffic history
-
-`tide.edge_history` holds hourly requests, 5xx answers and bytes per hostname that an earlier collector kept, for the hours before Tide's edge source first read. [`scripts/db/import-sonar-traffic.sql`](scripts/db/import-sonar-traffic.sql) imports [Sonar](https://github.com/lsariol/sonar)'s `traffic_hours` once, as the app's database role, from a CSV export:
-
-```bash
-psql "$TIDE_DATABASE_URL" -v ON_ERROR_STOP=1 \
-  -c 'CREATE TEMP TABLE sonar_traffic (host text, hour timestamptz, requests bigint, errors_5xx bigint, bytes bigint)' \
-  -c '\copy sonar_traffic FROM pstdin WITH (FORMAT csv)' \
-  -f scripts/db/import-sonar-traffic.sql < sonar-traffic.csv
-```
-
-It normalizes host names as Tide stores them, keeps only the hours before Tide's own estimates, refuses to run before the edge source has read once, and changes nothing when run again. Collection never writes the table, and `tide rebuild` only assigns its hosts to projects again. `DELETE FROM tide.edge_history WHERE source = 'sonar'` undoes it.
 
 ### Identifiers and pagination
 
