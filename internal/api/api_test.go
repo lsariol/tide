@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lsariol/tide/internal/store"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
@@ -139,18 +142,32 @@ func TestUnavailableWhileStarting(t *testing.T) {
 
 // Once ready, a database failure is reported as such, not as starting, so the healthcheck keeps passing.
 func TestReadinessAfterStart(t *testing.T) {
-	s, err := New(Options{
-		Getenv:    tokens(map[string]string{"SHARED_TIDE_VISTA_TOKEN": vistaToken}),
-		Available: func() bool { return true },
-		Ready:     func(context.Context) error { return errors.New("database: reading as tide_reader: connection refused") },
-		Version:   "v0.0.0-test",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := get(s, "/readyz", "")
-	if w.Code != 503 || strings.Contains(w.Body.String(), `"reason":"starting"`) {
-		t.Fatalf("readyz after a database failure: %d %s", w.Code, w.Body)
+	for _, c := range []struct {
+		err    error
+		reason string
+	}{
+		{errors.New("database: reading as tide_reader: connection refused"), "the database isn't reachable"},
+		// An outage while reading the schema version is still an outage, not a schema behind.
+		{errors.New("database: reading the schema version: connection refused"), "the database isn't reachable"},
+		{fmt.Errorf("%w: it's at version 6, this Tide needs 7", store.ErrSchemaBehind), "the database schema is behind this version"},
+	} {
+		s, err := New(Options{
+			Getenv:    tokens(map[string]string{"SHARED_TIDE_VISTA_TOKEN": vistaToken}),
+			Available: func() bool { return true },
+			Ready:     func(context.Context) error { return c.err },
+			Version:   "v0.0.0-test",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := get(s, "/readyz", "")
+		var r Readiness
+		if err := json.Unmarshal(w.Body.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != 503 || r.Status != "not_ready" || r.Reason != c.reason {
+			t.Errorf("readyz after %q: %d %s, want reason %q", c.err, w.Code, w.Body, c.reason)
+		}
 	}
 }
 

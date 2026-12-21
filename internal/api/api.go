@@ -16,6 +16,7 @@ import (
 	"github.com/lsariol/tide/internal/config"
 	"github.com/lsariol/tide/internal/domain"
 	"github.com/lsariol/tide/internal/health"
+	"github.com/lsariol/tide/internal/store"
 )
 
 // Limits on every query.
@@ -472,8 +473,8 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.opts.Ready(ctx); err != nil {
-		reason := "the database isn't reachable or its schema is behind"
-		if strings.Contains(err.Error(), "schema") {
+		reason := "the database isn't reachable"
+		if errors.Is(err, store.ErrSchemaBehind) {
 			reason = "the database schema is behind this version"
 		}
 		writeJSON(w, http.StatusServiceUnavailable, Readiness{Status: "not_ready", Reason: reason})
