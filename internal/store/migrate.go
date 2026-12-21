@@ -95,6 +95,9 @@ func (s *Store) SchemaVersion(ctx context.Context) (have, want int64, err error)
 	return have, want, nil
 }
 
+// ErrSchemaBehind means the database is reachable but its migrations are older than this build.
+var ErrSchemaBehind = errors.New("database: the schema is behind this version")
+
 // CheckSchemaVersion refuses an older database; a newer one is fine, as migrations only add.
 func (s *Store) CheckSchemaVersion(ctx context.Context) error {
 	have, want, err := s.SchemaVersion(ctx)
@@ -102,7 +105,7 @@ func (s *Store) CheckSchemaVersion(ctx context.Context) error {
 		return err
 	}
 	if have < want {
-		return fmt.Errorf("database: the schema is at version %d, this Tide needs %d: Tide applies migrations at startup; check its log and TIDE_DATABASE_MIGRATOR_URL", have, want)
+		return fmt.Errorf("%w: it's at version %d, this Tide needs %d: Tide applies migrations at startup; check its log and TIDE_DATABASE_MIGRATOR_URL", ErrSchemaBehind, have, want)
 	}
 	return nil
 }
