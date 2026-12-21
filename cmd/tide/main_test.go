@@ -41,25 +41,18 @@ func TestCheckHealth(t *testing.T) {
 	}
 }
 
-func TestOwnHostsCoverEverySparkHost(t *testing.T) {
+func TestZoneHostsAreInternal(t *testing.T) {
 	cfg, err := config.Parse([]byte(`
 version: 1
-projects:
-  - id: site
-    hosts: [www.example.com, Example.com]
-  - id: app
-    hosts: [app.example.com]
-exclusions:
-  hosts: [admin.example.com]
 cloudflare:
   account_id: acct
-  zones: [{tag: z, hosts: [www.example.com, status.example.com]}]
+  zones: [{tag: z, hosts: [www.example.com, Status.example.com]}, {tag: y, hosts: [example.com]}]
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"admin.example.com", "app.example.com", "example.com", "status.example.com"}
-	if got := ownHosts(&cfg); !slices.Equal(got, want) {
-		t.Errorf("own hosts %v, want %v", got, want)
+	want := []string{"example.com", "status.example.com"}
+	if got := zoneHosts(&cfg); !slices.Equal(got, want) {
+		t.Errorf("zone hosts %v, want %v", got, want)
 	}
 }

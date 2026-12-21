@@ -211,6 +211,7 @@
       },
       "hosts": [
         {
+          "analytics": "audience",
           "edge": {
             "bytes": 154050,
             "excluded_requests": 0,
@@ -292,6 +293,7 @@
           ]
         },
         {
+          "analytics": "audience",
           "edge": {
             "bytes": 15000,
             "excluded_requests": 30,
@@ -369,6 +371,7 @@
           ]
         },
         {
+          "analytics": "audience",
           "edge": {
             "bytes": 20000,
             "excluded_requests": 0,
@@ -436,6 +439,7 @@
           ]
         },
         {
+          "analytics": null,
           "edge": {
             "bytes": 70,
             "excluded_requests": 0,
@@ -470,6 +474,7 @@
           ]
         },
         {
+          "analytics": null,
           "edge": {
             "bytes": 100,
             "excluded_requests": 0,
@@ -504,6 +509,7 @@
           ]
         },
         {
+          "analytics": "audience",
           "edge": {
             "bytes": 0,
             "excluded_requests": 0,

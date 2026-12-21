@@ -199,15 +199,13 @@ func Rebuild(ctx context.Context, st *store.Store, proc *ingest.Processor, apply
 			Scan(&r.EventsBefore, &r.VisitorsBefore, &r.SessionsBefore); err != nil {
 			return err
 		}
-		// A rebuild applies the settings file's current project mapping, and the address lists last loaded.
-		if err := ingest.SyncProjects(ctx, tx, proc.Cfg); err != nil {
-			return err
-		}
+		// A rebuild applies the stored project aliases and hostname owners, and the address lists last loaded.
 		if err := proc.LoadRanges(ctx, tx); err != nil {
 			return err
 		}
+		// Every request is derived again, so hostnames waiting to be applied again are done too.
 		for _, q := range []string{`DELETE FROM tide.sessions`, `DELETE FROM tide.visitor_ips`, `DELETE FROM tide.visitors`,
-			`DELETE FROM tide.events`, `UPDATE tide.observations SET event_id = NULL, project_id = NULL`} {
+			`DELETE FROM tide.events`, `UPDATE tide.observations SET event_id = NULL, project_id = NULL`, `DELETE FROM tide.host_reapply`} {
 			if _, err := tx.Exec(ctx, q); err != nil {
 				return fmt.Errorf("database: clearing derived data: %w", err)
 			}
@@ -243,7 +241,7 @@ func Rebuild(ctx context.Context, st *store.Store, proc *ingest.Processor, apply
 		if err != nil {
 			return fmt.Errorf("database: comparing the rebuild: %w", err)
 		}
-		if r.EdgeRowsChanged, err = ingest.RefreshEdge(ctx, tx, proc.Cfg, proc.Rules); err != nil {
+		if r.EdgeRowsChanged, err = ingest.RefreshEdge(ctx, tx, proc.Rules, nil); err != nil {
 			return err
 		}
 		r.DurationMS = time.Since(began).Milliseconds()

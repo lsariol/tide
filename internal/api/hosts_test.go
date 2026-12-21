@@ -299,7 +299,7 @@ func TestOperationalHosts(t *testing.T) {
 
 	// Collection replaces its own hours, including a window reaching into the imported ones.
 	err := j.l.DB.Store.InBatch(ctx, j.l.Lease.Generation, func(tx pgx.Tx) error {
-		_, err := ingest.StoreEdge(ctx, tx, j.l.Cfg, j.l.Proc.Rules, "zone-test", h(2, 6), h(2, 15), testdb.JourneyEdge())
+		_, err := ingest.StoreEdge(ctx, tx, j.l.Proc.Rules, "zone-test", h(2, 6), h(2, 15), testdb.JourneyEdge())
 		return err
 	})
 	if err != nil {
@@ -326,11 +326,12 @@ func TestOperationalHosts(t *testing.T) {
 		t.Errorf("collection and rebuild changed the answer")
 	}
 
-	// A new exclusion moves requests from included to excluded; the operational total stays.
-	rules := j.l.Proc.Rules
-	rules.ExcludedHosts = []string{"personal.example.com"}
+	// A host labelled operational-only moves its requests from included to excluded; the operational total stays.
+	if _, err := j.l.DB.Store.Write.Exec(ctx, `UPDATE tide.host_owners SET analytics = 'operational-only' WHERE host = 'personal.example.com'`); err != nil {
+		t.Fatal(err)
+	}
 	err = j.l.DB.Store.InBatch(ctx, j.l.Lease.Generation, func(tx pgx.Tx) error {
-		_, err := ingest.RefreshEdge(ctx, tx, j.l.Cfg, rules)
+		_, err := ingest.RefreshEdge(ctx, tx, j.l.Proc.Rules, []string{"personal.example.com"})
 		return err
 	})
 	if err != nil {
@@ -340,6 +341,12 @@ func TestOperationalHosts(t *testing.T) {
 	reconcile(t, "excluded host", ex)
 	if e := ex.Data.Totals.Edge; e.Requests != ta.Requests || e.Included != ta.Included-10 || e.Excluded != ta.Excluded+10 {
 		t.Errorf("after excluding a host: %+v, before %+v", e, ta)
+	}
+	if p := hostByName(ex, "personal.example.com"); p == nil || p.Analytics == nil || *p.Analytics != "operational-only" {
+		t.Errorf("the host's policy: %+v", p)
+	}
+	if p := hostByName(ex, "unlisted.example.net"); p != nil && p.Analytics != nil {
+		t.Errorf("a host no project owns has a policy: %v", *p.Analytics)
 	}
 
 	// Rolling the import back leaves what was there before it.

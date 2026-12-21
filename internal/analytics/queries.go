@@ -306,14 +306,14 @@ func (e *Engine) projectStats(ctx context.Context, f Filter, limit int) ([]Proje
 }
 
 // ownReferrer is SQL that's true when a session's referrer host is one of Spark's own: its entry
-// host, a project's host, or a host the settings name, each with or without "www.".
+// host, a hostname a project has had, or a zone's host, each with or without "www.".
 func (e *Engine) ownReferrer(w *where) string {
 	// Never NULL: NOT over a NULL list would drop every row.
 	w.args = append(w.args, append([]string{}, e.OwnHosts...))
 	const bare = `regexp_replace(%s, '^www\.', '')`
 	ref := fmt.Sprintf(bare, "s.referrer_host")
 	return fmt.Sprintf(`(%[1]s = %[2]s OR %[1]s = ANY($%[3]d::text[])
-		OR %[1]s IN (SELECT %[4]s FROM tide.project_hosts WHERE NOT conflict))`,
+		OR %[1]s IN (SELECT %[4]s FROM tide.host_owners))`,
 		ref, fmt.Sprintf(bare, "COALESCE(s.entry_host, '')"), len(w.args), fmt.Sprintf(bare, "host"))
 }
 
@@ -435,7 +435,8 @@ func (e *Engine) Traffic(ctx context.Context, f Filter) (Traffic, error) {
 func (e *Engine) Projects(ctx context.Context, f Filter) ([]ProjectSummary, error) {
 	rows, err := e.DB.Query(ctx, `SELECT p.id, p.name, p.origin, p.created_at,
 		COALESCE((SELECT array_agg(alias ORDER BY alias) FROM tide.project_aliases a WHERE a.project_id = p.id), '{}'),
-		COALESCE((SELECT array_agg(host ORDER BY host) FROM tide.project_hosts h WHERE h.project_id = p.id AND NOT h.conflict), '{}'),
+		COALESCE((SELECT array_agg(o.host ORDER BY o.host) FROM tide.host_owners o WHERE o.project_id = p.id
+		  AND o.since = (SELECT max(n.since) FROM tide.host_owners n WHERE n.host = o.host)), '{}'),
 		COALESCE((SELECT array_agg(service ORDER BY service) FROM tide.project_services s WHERE s.project_id = p.id), '{}'),
 		`+firstRequest+`, `+firstClassified+`
 		FROM tide.projects p ORDER BY p.id`)

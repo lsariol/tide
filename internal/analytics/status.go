@@ -168,8 +168,8 @@ func (e *Engine) SourceStates(ctx context.Context, reg *health.Registry) ([]Sour
 			name = si.Source + "_gaps"
 		case si.Partition == "history":
 			name = si.Source + "_history"
-		case si.Source == "verification":
-			name = "verification"
+		case si.Source == "verification", si.Source == "sonar":
+			name = si.Source
 		case si.Source != "blackbox" && si.Partition != "account":
 			name = si.Source + ":" + si.Partition
 		}
@@ -230,6 +230,9 @@ func (e *Engine) Status(ctx context.Context, reg *health.Registry, version strin
 	for _, r := range reg.Sources() {
 		if r.State == health.Misconfigured {
 			st.Attention = append(st.Attention, r.Name+" is off: "+r.DisabledReason)
+		}
+		for _, w := range r.Warnings {
+			st.Attention = append(st.Attention, r.Name+": "+w)
 		}
 	}
 	if st.Storage.Level != "none" {

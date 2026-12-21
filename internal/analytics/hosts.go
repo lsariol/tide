@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,11 +42,15 @@ type HostTotals struct {
 // HostTraffic is one hostname's traffic. Edge is null when no edge figures cover the range; origin
 // is null when Tide has never read a request line for the host, so its origin traffic is unknown.
 type HostTraffic struct {
-	Host    string      `json:"host"`
-	Project *string     `json:"project"`
-	Edge    *HostEdge   `json:"edge"`
-	Origin  *HostOrigin `json:"origin"`
-	Trend   []HostPoint `json:"trend"`
+	Host string `json:"host"`
+	// Project is the project that held the host last in the range: its hostname owners say which, over time.
+	Project *string `json:"project"`
+	// Analytics is the policy its owner's labels give it now: operational-only traffic is left out of
+	// audience figures (excluded by reason host). Null for a host no project owns.
+	Analytics *string     `json:"analytics" enum:"audience|operational-only"`
+	Edge      *HostEdge   `json:"edge"`
+	Origin    *HostOrigin `json:"origin"`
+	Trend     []HostPoint `json:"trend"`
 }
 
 // HostProject is a project's hosts added up.
@@ -412,8 +417,17 @@ func (e *Engine) Hosts(ctx context.Context, f Filter) (Hosts, error) {
 		points map[time.Time]*pointAcc
 	}
 	projects := map[string]*projAcc{}
+	policies, err := e.hostPolicies(ctx)
+	if err != nil {
+		return out, err
+	}
 	for name, a := range acc {
 		ht := HostTraffic{Host: name}
+		if p, ok := policies[name]; ok {
+			ht.Analytics = &p
+		} else if p, ok := policies[strings.TrimPrefix(name, "www.")]; ok {
+			ht.Analytics = &p
+		}
 		for _, p := range []string{a.edgeProject, a.historyProject, a.originProject} {
 			if p != "" {
 				ht.Project = &p
@@ -609,7 +623,7 @@ func (e *Engine) hostEdge(ctx context.Context, f Filter, host func(string) *host
 		sum(x.requests)::bigint, COALESCE(sum(x.requests) FILTER (WHERE NOT x.excluded), 0)::bigint,
 		COALESCE(sum(x.requests) FILTER (WHERE %s), 0)::bigint, %s,
 		sum(x.bytes)::bigint, sum(x.sample_interval::float8 * x.requests)::float8
-		FROM tide.edge_traffic x WHERE %s GROUP BY 1, 2`, n+1, cachedSQL, statusSQL("sum(x.requests)", "x.status"), w.sql()),
+		FROM tide.edge_traffic x WHERE %s GROUP BY 1, 2 ORDER BY 1, 2`, n+1, cachedSQL, statusSQL("sum(x.requests)", "x.status"), w.sql()),
 		append(w.args, f.Bucket)...)
 	if err != nil {
 		return fmt.Errorf("database: counting edge traffic per host: %w", err)
@@ -671,7 +685,7 @@ func (e *Engine) hostHistory(ctx context.Context, f Filter, hw *where, host func
 	n := len(w.args)
 	rows, err := e.DB.Query(ctx, fmt.Sprintf(`SELECT h.host, date_trunc($%d, h.hour), COALESCE(max(h.project_id), ''),
 		sum(h.requests)::bigint, sum(h.errors_5xx)::bigint, sum(h.bytes)::bigint
-		FROM tide.edge_history h WHERE %s GROUP BY 1, 2`, n+1, w.sql()), append(w.args, f.Bucket)...)
+		FROM tide.edge_history h WHERE %s GROUP BY 1, 2 ORDER BY 1, 2`, n+1, w.sql()), append(w.args, f.Bucket)...)
 	if err != nil {
 		return fmt.Errorf("database: counting imported traffic per host: %w", err)
 	}
@@ -713,7 +727,7 @@ func (e *Engine) hostOrigin(ctx context.Context, f Filter, host func(string) *ho
 	n := len(w.args)
 	rows, err := e.DB.Query(ctx, fmt.Sprintf(`SELECT e.host, date_trunc($%d, e.occurred_at), COALESCE(max(e.project_id), ''),
 		count(*), count(*) FILTER (WHERE e.excluded IS NULL), %s, sum(e.origin_bytes)::bigint, count(e.origin_bytes)
-		FROM tide.events e WHERE %s GROUP BY 1, 2`, n+1, statusSQL("count(*)", "e.status"), w.sql()), append(w.args, f.Bucket)...)
+		FROM tide.events e WHERE %s GROUP BY 1, 2 ORDER BY 1, 2`, n+1, statusSQL("count(*)", "e.status"), w.sql()), append(w.args, f.Bucket)...)
 	if err != nil {
 		return fmt.Errorf("database: counting origin traffic per host: %w", err)
 	}
@@ -757,4 +771,22 @@ func (e *Engine) hostOrigin(ctx context.Context, f Filter, host func(string) *ho
 		a.origin.Exclusions = append(a.origin.Exclusions, nc)
 	}
 	return xr.Err()
+}
+
+// hostPolicies is each owned hostname's analytics policy now.
+func (e *Engine) hostPolicies(ctx context.Context) (map[string]string, error) {
+	rows, err := e.DB.Query(ctx, `SELECT DISTINCT ON (host) host, analytics FROM tide.host_owners ORDER BY host, since DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("database: reading hostname policies: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var h, p string
+		if err := rows.Scan(&h, &p); err != nil {
+			return nil, fmt.Errorf("database: reading hostname policies: %w", err)
+		}
+		out[h] = p
+	}
+	return out, rows.Err()
 }

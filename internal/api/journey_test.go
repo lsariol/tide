@@ -43,6 +43,8 @@ var journeySources = []analytics.SourceInfo{
 		Auxiliary: true, Note: "published addresses of OpenAI"},
 	{Source: ingest.SourceVerification, Partition: "anthropic", Capability: analytics.CapabilityReference, PollInterval: 24 * time.Hour,
 		Auxiliary: true, Note: "published addresses of Anthropic"},
+	{Source: ingest.SourceSonar, Partition: ingest.MetadataPartition, Capability: analytics.CapabilityReference, PollInterval: 5 * time.Minute,
+		Auxiliary: true, Note: "project hostnames and analytics policies, from each service's labels"},
 }
 
 type journeyAPI struct {
@@ -554,6 +556,52 @@ func TestSourceProblemsInStatus(t *testing.T) {
 	}
 	if got := dig(m, "data", "attention", 0); got != "cloudflare_access/account has never answered: Cloudflare: 403: Authentication error" {
 		t.Errorf("attention: %v", dig(m, "data", "attention"))
+	}
+}
+
+// TestMetadataInStatus: a failing or stale Sonar shows as the metadata source's state, labels Tide
+// couldn't use are listed, and none of it touches the answers' coverage. A source that recovered
+// shows no error, only when it last failed.
+func TestMetadataInStatus(t *testing.T) {
+	j := newJourneyAPI(t)
+	ctx := context.Background()
+	if _, err := j.l.DB.Store.Write.Exec(ctx, `UPDATE tide.source_state SET consecutive_failures = 2, last_error = $1, last_error_at = $2
+		WHERE source = 'sonar'`, "Sonar: its snapshot is stale (fresh: false, generated 2026-03-02T14:50:00Z)", testdb.JourneyNow.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	j.reg.Update(ingest.MetadataWorker, func(s *health.Source) {
+		s.Warnings = []string{"typo-web/site: label com.mobasity.analytics is invalid, so its hostnames keep their last known policy"}
+	})
+	_, m, _ := j.get(t, "/v1/status", sonarToken)
+	want := []any{
+		"sonar/projects is degraded: Sonar: its snapshot is stale (fresh: false, generated 2026-03-02T14:50:00Z)",
+		"sonar: typo-web/site: label com.mobasity.analytics is invalid, so its hostnames keep their last known policy",
+	}
+	if got := dig(m, "data", "attention"); !reflect.DeepEqual(got, want) {
+		t.Errorf("attention: %v", got)
+	}
+	if s, c := dig(m, "data", "sources", 6, "source"), dig(m, "data", "sources", 6, "capability"); s != "sonar" || c != "reference" {
+		t.Errorf("metadata source: %v %v", s, c)
+	}
+	if code, m, _ := j.get(t, "/v1/overview?"+day, vistaToken); code != 200 || strings.Contains(fmt.Sprint(dig(m, "coverage", "sources")), "sonar") {
+		t.Errorf("a failing Sonar is in an answer's coverage: %d %v", code, dig(m, "coverage"))
+	}
+
+	// Recovered: the next read clears the error and keeps when it happened.
+	err := j.l.DB.Store.InBatch(ctx, j.l.Lease.Generation, func(tx pgx.Tx) error {
+		return ingest.SaveProgress(ctx, tx, ingest.SourceSonar, ingest.MetadataPartition, ingest.Progress{Coverage: "loaded"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j.reg.Update(ingest.MetadataWorker, func(s *health.Source) { s.Warnings = nil })
+	_, m, _ = j.get(t, "/v1/sources", sonarToken)
+	if e, at := dig(m, "data", 6, "last_error"), dig(m, "data", 6, "last_error_at"); e != "" || at == nil {
+		t.Errorf("after recovering: last_error %v, last_error_at %v", e, at)
+	}
+	_, m, _ = j.get(t, "/v1/status", sonarToken)
+	if got := dig(m, "data", "attention"); !reflect.DeepEqual(got, []any{}) {
+		t.Errorf("attention after recovering: %v", got)
 	}
 }
 

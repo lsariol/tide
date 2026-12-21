@@ -41,19 +41,18 @@ blackbox:
       host: www.example.com
       ip_trust: unverified
 
-# Stable project IDs. Aliases are compose project names, old and new; hosts are the
-# names a project serves. Example:
-projects:
-  - id: example
-    name: Example site
-    aliases: [example-site]
-    hosts: [www.example.com, example.com]
+# Project hostnames come from each service's compose labels, which Sonar reports: the host of
+# com.mobasity.public-url, every name in com.mobasity.host-aliases, and com.mobasity.analytics
+# (audience, or operational-only to keep a service's traffic out of audience figures). Read every
+# poll_interval with SHARED_SONAR_TIDE_TOKEN; between reads, and while Sonar can't answer, Tide
+# keeps what it last read. A hostname keeps the project it had for the time before a change.
+sonar:
+  enabled: true
+  poll_interval: 5m
 
-# Compose projects not listed above become projects named after themselves.
-# Host names are only associated by this file unless hosts is true.
+# Compose projects Tide sees in Blackbox's lines and doesn't know become projects named after themselves.
 discovery:
   projects: true
-  hosts: false
 
 # Compose projects whose lines are never read.
 ignore_projects: [tide, blackbox, sonar, vista, cove, lighthouse, sparkdb, cloudflared]
@@ -64,7 +63,6 @@ exclusions:
   ips: ["203.0.113.50/32"]      # example: your own address, as documentation ranges show
   user_agents: ["Sonar/"]
   paths: ["/healthz", "/readyz"]
-  hosts: []                     # hostnames left out everywhere, such as a private dashboard's; the edge has no addresses to exclude by
 
 classification:
   static_prefixes: ["/static/", "/assets/"]

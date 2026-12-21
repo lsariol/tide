@@ -64,7 +64,7 @@ func (r *Runner) RunEdge(ctx context.Context, api *cloudflare.API, zone config.Z
 		behind := r.Now().Sub(end) > time.Minute
 		p := r.windowProgress(st, start, end, behind, Progress{Received: int64(len(groups)), Coverage: "estimated"})
 		err = r.Store.InBatch(ctx, r.Generation, func(tx pgx.Tx) error {
-			n, err := StoreEdge(ctx, tx, r.Cfg, r.Proc.Rules, zone.Tag, start, end, groups)
+			n, err := StoreEdge(ctx, tx, r.Proc.Rules, zone.Tag, start, end, groups)
 			if err != nil {
 				return err
 			}
@@ -103,12 +103,12 @@ func (r *Runner) RunEdge(ctx context.Context, api *cloudflare.API, zone config.Z
 
 // StoreEdge replaces a zone's hours in [from, to) with the groups read for them, classified and
 // without their User-Agent strings; it returns the rows stored.
-func StoreEdge(ctx context.Context, tx pgx.Tx, cfg *config.File, rules domain.Rules, zone string, from, to time.Time, groups []cloudflare.EdgeGroup) (int64, error) {
-	hosts, err := hostProjects(ctx, tx, cfg)
+func StoreEdge(ctx context.Context, tx pgx.Tx, rules domain.Rules, zone string, from, to time.Time, groups []cloudflare.EdgeGroup) (int64, error) {
+	owners, err := LoadHostOwners(ctx, tx, nil)
 	if err != nil {
 		return 0, err
 	}
-	rows := edgeRows(rules, groups, hosts)
+	rows := edgeRows(rules, groups, owners)
 	if _, err := tx.Exec(ctx, `DELETE FROM tide.edge_traffic WHERE zone = $1 AND hour >= $2 AND hour < $3`, zone, from, to); err != nil {
 		return 0, fmt.Errorf("database: replacing edge hours: %w", err)
 	}
@@ -201,7 +201,8 @@ func (r *Runner) fetchEdge(ctx context.Context, api *cloudflare.API, zone string
 }
 
 // edgeRows classifies each group's User-Agent, drops the string, and adds up groups that end up alike.
-func edgeRows(rules domain.Rules, groups []cloudflare.EdgeGroup, hosts map[string]string) []edgeRow {
+// Each hour goes to its host's owner then, and an operational-only host's rows are excluded.
+func edgeRows(rules domain.Rules, groups []cloudflare.EdgeGroup, owners domain.HostOwners) []edgeRow {
 	type key struct {
 		hour                                        time.Time
 		host, path, cache, class, token, agent, cat string
@@ -232,7 +233,8 @@ func edgeRows(rules domain.Rules, groups []cloudflare.EdgeGroup, hosts map[strin
 		host := domain.CleanHost(g.Host)
 		// The edge has no addresses, so only the User-Agent, path and host rules apply.
 		exclusion := rules.Exclusion(netip.Addr{}, g.UserAgent, path, false)
-		if exclusion == "" && rules.HostExcluded(host) {
+		owner, _ := owners.At(host, g.Hour)
+		if exclusion == "" && owner.Operational() {
 			exclusion = "host"
 		}
 		k := key{hour: g.Hour.UTC(), host: host, path: path, cache: strings.ToLower(g.CacheStatus), class: c.Class, token: c.Token,
@@ -246,7 +248,7 @@ func edgeRows(rules domain.Rules, groups []cloudflare.EdgeGroup, hosts map[strin
 			i = len(rows)
 			idx[k] = i
 			rows = append(rows, edgeRow{hour: k.hour, host: host, path: path, cache: k.cache, class: c.Class, token: c.Token,
-				agent: agent, category: cat, status: g.Status, exclusion: exclusion, pathless: pathless, projectID: domain.HostProject(hosts, host)})
+				agent: agent, category: cat, status: g.Status, exclusion: exclusion, pathless: pathless, projectID: owner.Project})
 		}
 		rows[i].requests += g.Count
 		rows[i].bytes += g.Bytes
@@ -255,37 +257,13 @@ func edgeRows(rules domain.Rules, groups []cloudflare.EdgeGroup, hosts map[strin
 	return rows
 }
 
-// hostProjects maps every known host to its project, the settings file first.
-func hostProjects(ctx context.Context, tx pgx.Tx, cfg *config.File) (map[string]string, error) {
-	rows, err := tx.Query(ctx, `SELECT host, project_id FROM tide.project_hosts WHERE NOT conflict`)
-	if err != nil {
-		return nil, fmt.Errorf("database: reading project hosts: %w", err)
-	}
-	out := map[string]string{}
-	for rows.Next() {
-		var h, p string
-		if err := rows.Scan(&h, &p); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("database: reading project hosts: %w", err)
-		}
-		out[h] = p
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("database: reading project hosts: %w", err)
-	}
-	for h, p := range cfg.HostProject {
-		out[h] = p
-	}
-	return out, nil
-}
-
-// RefreshEdge applies the settings file's hosts to stored edge rows: their project, and the host
-// exclusions. Rows excluded before reasons were kept get theirs: the path rule if it matches, the
-// User-Agent rule otherwise, the only two that applied. Imported hours get their hosts' projects
-// too, and are otherwise kept as imported. It returns the rows changed.
-func RefreshEdge(ctx context.Context, tx pgx.Tx, cfg *config.File, rules domain.Rules) (int64, error) {
-	hostMap, err := hostProjects(ctx, tx, cfg)
+// RefreshEdge applies the hostnames' owners to stored edge rows, each owner over the hours it held the
+// host: their project, and the exclusion of an operational-only host's rows. hosts limits it to those
+// hosts and their www. forms; nil refreshes every row, and also gives rows excluded before reasons were
+// kept theirs: the path rule if it matches, the User-Agent rule otherwise, the only two that applied.
+// Imported hours get their hosts' projects too, and are otherwise kept as imported. It returns the rows changed.
+func RefreshEdge(ctx context.Context, tx pgx.Tx, rules domain.Rules, hosts []string) (int64, error) {
+	owners, err := LoadHostOwners(ctx, tx, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -298,43 +276,55 @@ func RefreshEdge(ctx context.Context, tx pgx.Tx, cfg *config.File, rules domain.
 		changed += tag.RowsAffected()
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT host FROM tide.edge_history`)
-	if err != nil {
-		return 0, fmt.Errorf("database: reading imported hosts: %w", err)
-	}
-	hosts, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return 0, fmt.Errorf("database: reading imported hosts: %w", err)
-	}
+	var filter []string
 	for _, h := range hosts {
-		if err := exec(`UPDATE tide.edge_history SET project_id = $2 WHERE host = $1 AND project_id IS DISTINCT FROM $2`,
-			h, ns(domain.HostProject(hostMap, h))); err != nil {
-			return 0, err
-		}
+		filter = append(filter, h, "www."+h)
 	}
-	rows, err = tx.Query(ctx, `SELECT DISTINCT host FROM tide.edge_traffic`)
-	if err != nil {
-		return 0, fmt.Errorf("database: reading edge hosts: %w", err)
-	}
-	hosts, err = pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return 0, fmt.Errorf("database: reading edge hosts: %w", err)
-	}
-	for _, h := range hosts {
-		if err := exec(`UPDATE tide.edge_traffic SET project_id = $2 WHERE host = $1 AND project_id IS DISTINCT FROM $2`,
-			h, ns(domain.HostProject(hostMap, h))); err != nil {
-			return 0, err
+	for _, table := range []string{"edge_history", "edge_traffic"} {
+		q := `SELECT DISTINCT host FROM tide.` + table
+		var args []any
+		if hosts != nil {
+			q += ` WHERE host = ANY($1)`
+			args = append(args, filter)
 		}
-		if rules.HostExcluded(h) {
-			err = exec(`UPDATE tide.edge_traffic SET excluded = true, exclusion = 'host' WHERE host = $1 AND NOT excluded`, h)
-		} else {
-			err = exec(`UPDATE tide.edge_traffic SET excluded = false, exclusion = NULL WHERE host = $1 AND exclusion = 'host'`, h)
-		}
+		rows, err := tx.Query(ctx, q, args...)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("database: reading %s's hosts: %w", table, err)
+		}
+		list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return 0, fmt.Errorf("database: reading %s's hosts: %w", table, err)
+		}
+		for _, h := range list {
+			spans, until := owners.Spans(h)
+			if len(spans) == 0 {
+				spans, until = []domain.HostOwner{{}}, []*time.Time{nil}
+			}
+			for i, o := range spans {
+				// Bounds: nil since is from the start, nil until is still holding.
+				bounds := `host = $1 AND hour >= COALESCE($2, '-infinity'::timestamptz) AND hour < COALESCE($3, 'infinity'::timestamptz)`
+				if err := exec(`UPDATE tide.`+table+` SET project_id = $4 WHERE `+bounds+` AND project_id IS DISTINCT FROM $4`,
+					h, o.Since, until[i], ns(o.Project)); err != nil {
+					return 0, err
+				}
+				if table == "edge_history" {
+					continue
+				}
+				if o.Operational() {
+					err = exec(`UPDATE tide.edge_traffic SET excluded = true, exclusion = 'host' WHERE `+bounds+` AND NOT excluded`, h, o.Since, until[i])
+				} else {
+					err = exec(`UPDATE tide.edge_traffic SET excluded = false, exclusion = NULL WHERE `+bounds+` AND exclusion = 'host'`, h, o.Since, until[i])
+				}
+				if err != nil {
+					return 0, err
+				}
+			}
 		}
 	}
-	rows, err = tx.Query(ctx, `SELECT DISTINCT COALESCE(path, '') FROM tide.edge_traffic WHERE excluded AND exclusion IS NULL`)
+	if hosts != nil {
+		return changed, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT COALESCE(path, '') FROM tide.edge_traffic WHERE excluded AND exclusion IS NULL`)
 	if err != nil {
 		return 0, fmt.Errorf("database: reading edge paths: %w", err)
 	}
