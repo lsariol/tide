@@ -15,7 +15,7 @@ type Source struct {
 	DisabledReason string     `json:"disabled_reason,omitempty"`
 	State          string     `json:"state" enum:"starting|running|catching_up|degraded|disabled|misconfigured|stopped"`
 	Note           string     `json:"note,omitempty"`
-	LastError      string     `json:"last_error,omitempty"`
+	LastError      string     `json:"last_error,omitempty"` // empty once the source succeeds again; last_error_at stays
 	LastErrorAt    *time.Time `json:"last_error_at"`
 	Retries        int        `json:"consecutive_failures"`
 	LastSuccessAt  *time.Time `json:"last_success_at"`

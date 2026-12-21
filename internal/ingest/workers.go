@@ -140,6 +140,13 @@ func (r *Runner) loop(ctx context.Context, name, source, partition string, minWa
 		} else if failures > 0 {
 			r.Log.Info("source recovered", "component", "ingest", "source", name, "after_failures", failures)
 			failures = 0
+			// A worker that doesn't report its batches (an address list pass) is no longer failing either.
+			r.Health.Update(name, func(s *health.Source) {
+				s.LastError, s.Retries = "", 0
+				if s.State == "degraded" {
+					s.State = "running"
+				}
+			})
 		}
 		if wait <= 0 {
 			continue
@@ -171,7 +178,7 @@ func (r *Runner) succeeded(name string, p Progress, backlog bool) {
 		if backlog {
 			s.State = "catching_up"
 		}
-		s.Note, s.Retries, s.LastSuccessAt, s.Backlog, s.LastBatchMS = "", 0, &now, backlog, p.Dur
+		s.Note, s.LastError, s.Retries, s.LastSuccessAt, s.Backlog, s.LastBatchMS = "", "", 0, &now, backlog, p.Dur
 		s.Received += p.Received
 		s.Accepted += p.Accepted
 		s.Ignored += p.Ignored
