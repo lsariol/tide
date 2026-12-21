@@ -45,9 +45,7 @@ func TestPerformance(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := ingest.SyncProjects(ctx, db.Store.Write, &cfg); err != nil {
-		t.Fatal(err)
-	}
+	db.SeedProjects(t)
 	lease, _, err := store.AcquireLease(ctx, db.AppURL, "perf")
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +106,7 @@ func TestPerformance(t *testing.T) {
 		from := end.Add(-time.Duration(days-d) * 24 * time.Hour)
 		groups := syntheticEdge(from, perDay)
 		err := db.Store.InBatch(ctx, lease.Generation, func(tx pgx.Tx) error {
-			n, err := ingest.StoreEdge(ctx, tx, &cfg, proc.Rules, "zone-test", from, from.Add(24*time.Hour), groups)
+			n, err := ingest.StoreEdge(ctx, tx, proc.Rules, "zone-test", from, from.Add(24*time.Hour), groups)
 			edgeRows += n
 			return err
 		})

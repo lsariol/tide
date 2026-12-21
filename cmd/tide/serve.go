@@ -15,8 +15,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/lsariol/tide/internal/analytics"
 	"github.com/lsariol/tide/internal/api"
 	"github.com/lsariol/tide/internal/config"
@@ -27,6 +25,7 @@ import (
 	"github.com/lsariol/tide/internal/source/blackbox"
 	"github.com/lsariol/tide/internal/source/cloudflare"
 	"github.com/lsariol/tide/internal/source/ranges"
+	"github.com/lsariol/tide/internal/source/sonar"
 	"github.com/lsariol/tide/internal/store"
 )
 
@@ -64,7 +63,7 @@ func runServe(args []string) int {
 
 	reg := health.New(time.Now())
 	sources, infos := chooseSources(env, &cfg, reg, log)
-	engine := &analytics.Engine{Now: time.Now, Sources: infos, OwnHosts: ownHosts(&cfg), Ignored: cfg.IgnoreProjects}
+	engine := &analytics.Engine{Now: time.Now, Sources: infos, OwnHosts: zoneHosts(&cfg), Ignored: cfg.IgnoreProjects}
 	var ready atomic.Pointer[store.Store]
 	srv, err := api.New(api.Options{
 		Engine: engine, Health: reg, Storage: cfg.Storage, Version: env.Version, Verify: cfg.Agents.Verify, Getenv: os.Getenv, Log: log,
@@ -106,7 +105,7 @@ func runServe(args []string) int {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		st := startStore(ctx, env, &cfg, log)
+		st := startStore(ctx, env, log)
 		if st == nil {
 			return
 		}
@@ -154,17 +153,14 @@ func runServe(args []string) int {
 }
 
 // startStore applies migrations as the migrator, retrying while the database is down, then opens the pools.
-func startStore(ctx context.Context, env config.Env, cfg *config.File, log *slog.Logger) *store.Store {
+func startStore(ctx context.Context, env config.Env, log *slog.Logger) *store.Store {
 	wait := time.Second
 	for {
 		err := store.Migrate(ctx, env.MigratorURL, log)
 		if err == nil {
 			var st *store.Store
 			if st, err = openStore(ctx, env); err == nil {
-				if err = pgx.BeginTxFunc(ctx, st.Write, pgx.TxOptions{}, func(tx pgx.Tx) error { return ingest.SyncProjects(ctx, tx, cfg) }); err == nil {
-					return st
-				}
-				st.Close()
+				return st
 			}
 		}
 		if ctx.Err() != nil {
@@ -209,6 +205,19 @@ func chooseSources(env config.Env, cfg *config.File, reg *health.Registry, log *
 			infos = append(infos, analytics.SourceInfo{Source: domain.SourceBlackbox, Partition: "history", Capability: analytics.CapabilityBackfill,
 				PollInterval: cfg.Blackbox.PollInterval, Auxiliary: true, Note: "re-reads Blackbox's history once to fill in client details older records lack"})
 		}
+	}
+	metadataNote := "project hostnames and analytics policies, from each service's labels"
+	switch {
+	case !cfg.Sonar.Enabled:
+		off(ingest.MetadataWorker, ingest.SourceSonar, ingest.MetadataPartition, "sonar.enabled is false: hostnames keep the projects last read")
+		infos[len(infos)-1].Auxiliary = true
+	case env.SonarToken == "":
+		noToken(ingest.MetadataWorker, ingest.SourceSonar, ingest.MetadataPartition, config.KeySonarToken)
+		infos[len(infos)-1].Auxiliary = true
+	default:
+		src.Sonar = sonar.New(env.SonarURL, env.SonarToken)
+		infos = append(infos, analytics.SourceInfo{Source: ingest.SourceSonar, Partition: ingest.MetadataPartition, Capability: analytics.CapabilityReference,
+			PollInterval: cfg.Sonar.PollInterval, Auxiliary: true, Note: metadataNote})
 	}
 	if cfg.Agents.Verify {
 		src.Ranges = ranges.New()
@@ -262,7 +271,7 @@ func chooseSources(env config.Env, cfg *config.File, reg *health.Registry, log *
 
 // leaseLoop becomes the ingestion instance when it can, and stops ingesting the moment the lease is lost.
 func leaseLoop(ctx context.Context, env config.Env, cfg *config.File, st *store.Store, reg *health.Registry, src ingest.Sources, log *slog.Logger) {
-	if src.Blackbox == nil && src.Access == nil && src.Security == nil && src.Edge == nil {
+	if src.Blackbox == nil && src.Access == nil && src.Security == nil && src.Edge == nil && src.Sonar == nil {
 		reg.SetLeader(false, "no source is enabled")
 		log.Warn("no source is enabled; serving stored data only", "component", "ingest")
 		<-ctx.Done()
@@ -333,29 +342,18 @@ func storageLoop(ctx context.Context, st *store.Store, cfg config.Storage, log, 
 	}
 }
 
-// ownHosts are the hosts the settings say are Spark's, without "www.": projects', excluded and zones'.
-// A referrer from one of them is internal.
-func ownHosts(cfg *config.File) []string {
+// zoneHosts are the Cloudflare zones' hosts, without "www.". A referrer from one, or from a project's
+// hostname, is internal.
+func zoneHosts(cfg *config.File) []string {
 	seen := map[string]bool{}
 	var out []string
-	add := func(h string) {
-		h = strings.TrimPrefix(domain.CleanHost(h), "www.")
-		if h != "" && !seen[h] {
-			seen[h] = true
-			out = append(out, h)
-		}
-	}
-	for _, p := range cfg.Projects {
-		for _, h := range p.Hosts {
-			add(h)
-		}
-	}
-	for _, h := range cfg.Exclusions.Hosts {
-		add(h)
-	}
 	for _, z := range cfg.Cloudflare.Zones {
 		for _, h := range z.Hosts {
-			add(h)
+			h = strings.TrimPrefix(domain.CleanHost(h), "www.")
+			if h != "" && !seen[h] {
+				seen[h] = true
+				out = append(out, h)
+			}
 		}
 	}
 	sort.Strings(out)

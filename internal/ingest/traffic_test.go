@@ -269,9 +269,11 @@ func TestUnclassifiedClientsKeepOutOfBrowserSessions(t *testing.T) {
 	}
 }
 
-func TestEdgeExclusionsAndHostsFollowTheSettings(t *testing.T) {
+func TestEdgeExclusionsAndHostsFollowTheirOwners(t *testing.T) {
 	h := newHarness(t, testdb.JourneySettings)
-	h.cfg.Exclusions.Hosts = []string{"tool.example.com"}
+	// A tool's hostname, labelled operational-only.
+	h.exec(t, `INSERT INTO tide.projects (id, name, origin) VALUES ('tool', 'tool', 'sonar')`)
+	h.exec(t, `INSERT INTO tide.host_owners (host, since, project_id, analytics, origin) VALUES ('tool.example.com', '-infinity', 'tool', 'operational-only', 'sonar')`)
 	ff := "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
 	hour := testdb.JourneyDay.Add(12 * time.Hour)
 	g := func(host, ua, path string, n int64) cloudflare.EdgeGroup {
@@ -287,7 +289,7 @@ func TestEdgeExclusionsAndHostsFollowTheSettings(t *testing.T) {
 	ctx := context.Background()
 	store := func(rules domain.Rules) {
 		err := h.db.Store.InBatch(ctx, h.runner.Generation, func(tx pgx.Tx) error {
-			_, err := StoreEdge(ctx, tx, h.cfg, rules, "zone-test", hour, hour.Add(time.Hour), groups)
+			_, err := StoreEdge(ctx, tx, rules, "zone-test", hour, hour.Add(time.Hour), groups)
 			return err
 		})
 		if err != nil {
@@ -315,7 +317,7 @@ func TestEdgeExclusionsAndHostsFollowTheSettings(t *testing.T) {
 	want := map[string]string{
 		"personal.example.com /":        "true/user_agent/personal-site",
 		"personal.example.com /healthz": "true/path/personal-site",
-		"tool.example.com /":            "true/host/-",
+		"tool.example.com /":            "true/host/tool",
 		"www.personal.example.com /":    "false/-/personal-site",
 		"unknown.example.com /":         "false/-/-",
 	}
@@ -329,12 +331,12 @@ func TestEdgeExclusionsAndHostsFollowTheSettings(t *testing.T) {
 		}
 	}
 
-	// Rows from before reasons were kept, and the host exclusion dropped from the settings: a
-	// rebuild gives the old rows their reasons and counts the tool's host again.
+	// Rows from before reasons were kept, and the tool relabelled audience: a rebuild gives the old
+	// rows their reasons and counts the tool's host again.
 	h.exec(t, `UPDATE tide.edge_traffic SET exclusion = NULL WHERE exclusion <> 'host'`)
-	h.cfg.Exclusions.Hosts = nil
+	h.exec(t, `UPDATE tide.host_owners SET analytics = 'audience' WHERE host = 'tool.example.com'`)
 	err := h.db.Store.InBatch(ctx, h.runner.Generation, func(tx pgx.Tx) error {
-		n, err := RefreshEdge(ctx, tx, h.cfg, RulesFrom(h.cfg))
+		n, err := RefreshEdge(ctx, tx, RulesFrom(h.cfg), nil)
 		if n != 3 {
 			t.Errorf("rows changed: %d, want 3", n)
 		}
@@ -343,7 +345,7 @@ func TestEdgeExclusionsAndHostsFollowTheSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want["tool.example.com /"] = "false/-/-"
+	want["tool.example.com /"] = "false/-/tool"
 	got := rows()
 	for k, w := range want {
 		if got[k] != w {

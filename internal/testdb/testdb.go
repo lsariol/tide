@@ -30,6 +30,22 @@ type DB struct {
 // Open makes, migrates and opens a fresh database, dropped when the test ends.
 func Open(t testing.TB) *DB {
 	t.Helper()
+	d := Create(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := store.Migrate(ctx, d.MigratorURL, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatalf("testdb: migrating: %v", err)
+	}
+	var err error
+	if d.Store, err = store.Open(ctx, d.AppURL, d.ReaderURL); err != nil {
+		t.Fatalf("testdb: %v", err)
+	}
+	return d
+}
+
+// Create makes a fresh, empty database without migrating or opening it, for migration tests.
+func Create(t testing.TB) *DB {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("database test: skipped with -short")
 	}
@@ -82,12 +98,6 @@ func Open(t testing.TB) *DB {
 			c.Close(ctx)
 		}
 	})
-	if err := store.Migrate(ctx, d.MigratorURL, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatalf("testdb: migrating: %v", err)
-	}
-	if d.Store, err = store.Open(ctx, d.AppURL, d.ReaderURL); err != nil {
-		t.Fatalf("testdb: %v", err)
-	}
 	return d
 }
 

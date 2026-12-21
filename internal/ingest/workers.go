@@ -17,6 +17,7 @@ import (
 	"github.com/lsariol/tide/internal/source/blackbox"
 	"github.com/lsariol/tide/internal/source/cloudflare"
 	"github.com/lsariol/tide/internal/source/ranges"
+	"github.com/lsariol/tide/internal/source/sonar"
 	"github.com/lsariol/tide/internal/store"
 )
 
@@ -43,6 +44,7 @@ type Sources struct {
 	Security *cloudflare.API
 	Edge     *cloudflare.API
 	Ranges   *ranges.Client
+	Sonar    *sonar.Client
 }
 
 // Names of the auxiliary workers, as health and status show them.
@@ -78,6 +80,9 @@ func (r *Runner) Run(ctx context.Context, src Sources) error {
 		if r.Cfg.Blackbox.History {
 			start(HistoryWorker, func(ctx context.Context) error { return r.RunBlackboxHistory(ctx, src.Blackbox) })
 		}
+	}
+	if src.Sonar != nil {
+		start(MetadataWorker, func(ctx context.Context) error { return r.RunMetadata(ctx, src.Sonar) })
 	}
 	if src.Ranges != nil {
 		start(VerificationWorker, func(ctx context.Context) error { return r.RunVerification(ctx, src.Ranges) })

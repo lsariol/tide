@@ -43,9 +43,10 @@ func Load(t testing.TB) *Loaded {
 	}
 	t.Cleanup(lease.Release)
 	l.Lease = lease
-	if err := ingest.SyncProjects(ctx, db.Store.Write, &cfg); err != nil {
-		t.Fatal(err)
-	}
+	db.SeedProjects(t)
+	synced := testdb.JourneyNow.Add(-2 * time.Minute)
+	l.apply(t, ingest.SourceSonar, ingest.MetadataPartition, nil, ingest.Progress{Received: 4, WindowEnd: &synced, Position: &synced,
+		CaughtUp: &synced, Coverage: "loaded"})
 	// OpenAI's GPTBot list is loaded; the other lists aren't, so their agents stay unverified.
 	listed := netip.MustParsePrefix(testdb.JourneyRanges)
 	l.Proc.SetRanges(domain.Ranges{"openai-gptbot": {listed}})
@@ -95,7 +96,7 @@ func Load(t testing.TB) *Loaded {
 		t.Fatal(err)
 	}
 	err = db.Store.InBatch(ctx, lease.Generation, func(tx pgx.Tx) error {
-		n, err := ingest.StoreEdge(ctx, tx, &cfg, l.Proc.Rules, "zone-test", edgeFrom, edgeEnd, testdb.JourneyEdge())
+		n, err := ingest.StoreEdge(ctx, tx, l.Proc.Rules, "zone-test", edgeFrom, edgeEnd, testdb.JourneyEdge())
 		if err != nil {
 			return err
 		}

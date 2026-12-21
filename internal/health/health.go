@@ -10,24 +10,27 @@ import (
 
 // Source is one source's runtime state. Counters reset when the process restarts.
 type Source struct {
-	Name           string     `json:"name"`
-	Enabled        bool       `json:"enabled"`
-	DisabledReason string     `json:"disabled_reason,omitempty"`
-	State          string     `json:"state" enum:"starting|running|catching_up|degraded|disabled|misconfigured|stopped"`
-	Note           string     `json:"note,omitempty"`
-	LastError      string     `json:"last_error,omitempty"` // empty once the source succeeds again; last_error_at stays
-	LastErrorAt    *time.Time `json:"last_error_at"`
-	Retries        int        `json:"consecutive_failures"`
-	LastSuccessAt  *time.Time `json:"last_success_at"`
-	Backlog        bool       `json:"backlog"`
-	LastBatchMS    int64      `json:"last_batch_ms"`
-	Received       int64      `json:"received"`
-	Accepted       int64      `json:"accepted"`
-	Ignored        int64      `json:"ignored"`
-	Deduplicated   int64      `json:"deduplicated"`
-	Malformed      int64      `json:"malformed"`
-	Suppressed     int64      `json:"suppressed"`
-	Failed         int64      `json:"failed"`
+	Name           string `json:"name"`
+	Enabled        bool   `json:"enabled"`
+	DisabledReason string `json:"disabled_reason,omitempty"`
+	State          string `json:"state" enum:"starting|running|catching_up|degraded|disabled|misconfigured|stopped"`
+	Note           string `json:"note,omitempty"`
+	// Warnings are problems a working source found in what it read, such as a label it couldn't use.
+	Warnings []string `json:"warnings,omitempty"`
+	// LastError is the failure the source is retrying; empty once it succeeds again. LastErrorAt stays.
+	LastError     string     `json:"last_error,omitempty"`
+	LastErrorAt   *time.Time `json:"last_error_at"`
+	Retries       int        `json:"consecutive_failures"`
+	LastSuccessAt *time.Time `json:"last_success_at"`
+	Backlog       bool       `json:"backlog"`
+	LastBatchMS   int64      `json:"last_batch_ms"`
+	Received      int64      `json:"received"`
+	Accepted      int64      `json:"accepted"`
+	Ignored       int64      `json:"ignored"`
+	Deduplicated  int64      `json:"deduplicated"`
+	Malformed     int64      `json:"malformed"`
+	Suppressed    int64      `json:"suppressed"`
+	Failed        int64      `json:"failed"`
 }
 
 // Misconfigured is the state of a source enabled in the settings whose token isn't set.

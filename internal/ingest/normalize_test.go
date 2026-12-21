@@ -16,13 +16,6 @@ import (
 
 const testSettings = `
 historical_start: 2026-01-01T00:00:00Z
-projects:
-  - id: personal-site
-    aliases: [personal-web]
-    hosts: [personal.example.com]
-  - id: example-site
-    aliases: [example-web]
-    hosts: [www.example.com]
 blackbox:
   legacy:
     - project: personal-web

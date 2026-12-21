@@ -60,22 +60,17 @@ func TestRebuildIsDeterministic(t *testing.T) {
 		t.Errorf("maintenance runs: %d", n)
 	}
 
-	// A new mapping: the status host now belongs to the example site. The dry run reports it, and keeps the data.
-	cfg := *l.Cfg
-	cfg.Projects = append([]config.Project(nil), l.Cfg.Projects...)
-	for i := range cfg.Projects {
-		switch cfg.Projects[i].ID {
-		case "status-site":
-			cfg.Projects[i].Aliases, cfg.Projects[i].Hosts = nil, nil
-		case "example-site":
-			cfg.Projects[i].Aliases = []string{"example-web", "status-web"}
-			cfg.Projects[i].Hosts = []string{"www.example.com", "status.example.com"}
+	// A new mapping: the status page's compose project and hostname now belong to the example site.
+	// The dry run reports it, from the stored mapping, and keeps the data.
+	for _, q := range []string{
+		`UPDATE tide.project_aliases SET project_id = 'example-site' WHERE alias = 'status-web'`,
+		`UPDATE tide.host_owners SET project_id = 'example-site' WHERE host = 'status.example.com'`,
+	} {
+		if _, err := l.DB.Store.Write.Exec(ctx, q); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if err := cfg.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	proc := ingest.NewProcessor(&cfg, testdb.JourneyKey)
+	proc := ingest.NewProcessor(l.Cfg, testdb.JourneyKey)
 	r, err = Rebuild(ctx, l.DB.Store, proc, false)
 	if err != nil {
 		t.Fatal(err)

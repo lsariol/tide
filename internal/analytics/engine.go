@@ -45,8 +45,8 @@ type Engine struct {
 	DB      Querier
 	Now     func() time.Time
 	Sources []SourceInfo
-	// OwnHosts are hosts the settings name besides projects' (excluded hosts, zones' hosts), without
-	// "www.": a referrer from one is internal.
+	// OwnHosts are the Cloudflare zones' hosts, without "www.": a referrer from one, as from any
+	// hostname a project has had, is internal.
 	OwnHosts []string
 	// Ignored are the compose projects Tide never reads: a Blackbox gap in their containers loses nothing Tide counts.
 	Ignored []string

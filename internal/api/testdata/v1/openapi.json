@@ -2290,6 +2290,20 @@
       },
       "HostTraffic": {
         "properties": {
+          "analytics": {
+            "oneOf": [
+              {
+                "enum": [
+                  "audience",
+                  "operational-only"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "edge": {
             "oneOf": [
               {
@@ -2333,6 +2347,7 @@
         "required": [
           "host",
           "project",
+          "analytics",
           "edge",
           "origin",
           "trend"
@@ -3300,6 +3315,12 @@
           },
           "suppressed": {
             "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [

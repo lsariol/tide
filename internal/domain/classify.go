@@ -19,7 +19,6 @@ type Rules struct {
 	ExcludedIPs      []netip.Prefix
 	ExcludedAgents   []string // User-Agent prefixes
 	ExcludedPaths    []string
-	ExcludedHosts    []string // exact hosts, lowercase
 }
 
 // Facts are what classification looks at, from the event's observations.
@@ -233,24 +232,6 @@ func CleanReferrer(raw string) string {
 
 // PathExcluded reports a path the exclusion rules leave out.
 func (r Rules) PathExcluded(p string) bool { return r.matchAny(r.ExcludedPaths, p) }
-
-// HostExcluded reports a host whose requests are left out of every statistic.
-func (r Rules) HostExcluded(host string) bool {
-	for _, h := range r.ExcludedHosts {
-		if h == host {
-			return true
-		}
-	}
-	return false
-}
-
-// HostProject is the project a host belongs to, trying it without "www." when it isn't listed.
-func HostProject(hosts map[string]string, host string) string {
-	if p, ok := hosts[host]; ok {
-		return p
-	}
-	return hosts[strings.TrimPrefix(host, "www.")]
-}
 
 // CleanHost lowercases a host name and drops its port and trailing dot.
 func CleanHost(h string) string {

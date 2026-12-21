@@ -64,7 +64,8 @@ type batch struct {
 	tx       pgx.Tx
 	affected map[string]time.Time // visitor → earliest changed time
 	aliases  map[string]string
-	hosts    map[string]string
+	owners   domain.HostOwners          // hostnames' owners, read once a batch
+	looked   map[string]bool            // hostnames already looked up, owned or not
 	services map[[2]string][2]time.Time // project and service → first and last seen in this batch
 	// replayed holds the content fingerprints already stored from another Blackbox epoch.
 	replayed map[string]bool
@@ -120,7 +121,7 @@ func (p *Processor) Apply(ctx context.Context, tx pgx.Tx, obs []domain.Observati
 }
 
 func (p *Processor) newBatch(tx pgx.Tx) *batch {
-	return &batch{tx: tx, affected: map[string]time.Time{}, aliases: map[string]string{}, hosts: map[string]string{},
+	return &batch{tx: tx, affected: map[string]time.Time{}, aliases: map[string]string{}, owners: domain.HostOwners{}, looked: map[string]bool{},
 		services: map[[2]string][2]time.Time{}, replayed: map[string]bool{}, customRequests: map[string]bool{}}
 }
 
@@ -291,74 +292,62 @@ func (p *Processor) attach(ctx context.Context, b *batch, o *domain.Observation)
 
 var slugPattern = regexp.MustCompile(`[^a-z0-9-]+`)
 
-// resolveProject maps a compose project through aliases, or a host for Cloudflare's observations.
+// resolveProject maps a compose project through its alias, or a host's owner when the line names no
+// project (Cloudflare's). The host's owner at the time also says whether its traffic is operational only.
 func (p *Processor) resolveProject(ctx context.Context, b *batch, o *domain.Observation) error {
 	tx := b.tx
 	if o.ProjectAlias != "" {
 		id, ok := b.aliases[o.ProjectAlias]
 		if !ok {
-			if cid, cok := p.Cfg.ProjectByName[o.ProjectAlias]; cok {
-				id = cid
-			} else {
-				err := tx.QueryRow(ctx, `SELECT project_id FROM tide.project_aliases WHERE alias = $1`, o.ProjectAlias).Scan(&id)
-				if errors.Is(err, pgx.ErrNoRows) && p.Cfg.Discovery.Projects {
-					id = strings.Trim(slugPattern.ReplaceAllString(strings.ToLower(o.ProjectAlias), "-"), "-")
-					if len(id) > 63 {
-						id = id[:63]
+			err := tx.QueryRow(ctx, `SELECT project_id FROM tide.project_aliases WHERE alias = $1`, o.ProjectAlias).Scan(&id)
+			switch {
+			case errors.Is(err, pgx.ErrNoRows) && p.Cfg.Discovery.Projects:
+				if id = projectID(o.ProjectAlias); id != "" {
+					if _, err := tx.Exec(ctx, `INSERT INTO tide.projects (id, name, origin) VALUES ($1, $2, 'discovered') ON CONFLICT DO NOTHING`, id, o.ProjectAlias); err != nil {
+						return fmt.Errorf("database: adding a discovered project: %w", err)
 					}
-					if id != "" {
-						if _, err := tx.Exec(ctx, `INSERT INTO tide.projects (id, name, origin) VALUES ($1, $2, 'discovered') ON CONFLICT DO NOTHING`, id, o.ProjectAlias); err != nil {
-							return fmt.Errorf("database: adding a discovered project: %w", err)
-						}
-						if _, err := tx.Exec(ctx, `INSERT INTO tide.project_aliases (alias, project_id, origin) VALUES ($1, $2, 'discovered') ON CONFLICT DO NOTHING`, o.ProjectAlias, id); err != nil {
-							return fmt.Errorf("database: adding a discovered alias: %w", err)
-						}
+					if _, err := tx.Exec(ctx, `INSERT INTO tide.project_aliases (alias, project_id, origin) VALUES ($1, $2, 'discovered') ON CONFLICT DO NOTHING`, o.ProjectAlias, id); err != nil {
+						return fmt.Errorf("database: adding a discovered alias: %w", err)
 					}
-				} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-					return fmt.Errorf("database: resolving a project: %w", err)
 				}
+			case err != nil && !errors.Is(err, pgx.ErrNoRows):
+				return fmt.Errorf("database: resolving a project: %w", err)
 			}
 			b.aliases[o.ProjectAlias] = id
 		}
 		o.ProjectID = id
 	}
-	if o.Host == "" {
-		return p.noteService(ctx, b, o)
-	}
-	hostProject, known := b.hosts[o.Host]
-	if !known {
-		if id, ok := p.Cfg.HostProject[o.Host]; ok {
-			hostProject = id
-		} else {
-			var conflict bool
-			err := tx.QueryRow(ctx, `SELECT project_id, conflict FROM tide.project_hosts WHERE host = $1`, o.Host).Scan(&hostProject, &conflict)
-			switch {
-			case errors.Is(err, pgx.ErrNoRows):
-				hostProject = ""
-				if p.Cfg.Discovery.Hosts && o.ProjectID != "" && o.Side == domain.SideOrigin {
-					if _, err := tx.Exec(ctx, `INSERT INTO tide.project_hosts (host, project_id, origin) VALUES ($1, $2, 'discovered') ON CONFLICT DO NOTHING`, o.Host, o.ProjectID); err != nil {
-						return fmt.Errorf("database: adding a discovered host: %w", err)
-					}
-					hostProject = o.ProjectID
-				}
-			case err != nil:
-				return fmt.Errorf("database: resolving a host: %w", err)
-			case conflict:
-				hostProject = ""
+	o.Operational = false
+	if o.Host != "" {
+		owner, ok, err := p.hostOwner(ctx, b, o.Host, o.Time)
+		if err != nil {
+			return err
+		}
+		if ok {
+			if o.ProjectID == "" {
+				o.ProjectID = owner.Project
 			}
+			o.Operational = owner.Operational()
 		}
-		b.hosts[o.Host] = hostProject
-	}
-	if o.ProjectID == "" {
-		o.ProjectID = hostProject
-	} else if hostProject != "" && hostProject != o.ProjectID && p.Cfg.HostProject[o.Host] == "" {
-		// A discovered host seen from two projects is ambiguous from now on.
-		if _, err := tx.Exec(ctx, `UPDATE tide.project_hosts SET conflict = true WHERE host = $1 AND origin = 'discovered'`, o.Host); err != nil {
-			return fmt.Errorf("database: marking a host conflict: %w", err)
-		}
-		b.hosts[o.Host] = ""
 	}
 	return p.noteService(ctx, b, o)
+}
+
+// hostOwner is host's owner at t, its owners read once a batch.
+func (p *Processor) hostOwner(ctx context.Context, b *batch, host string, t time.Time) (domain.HostOwner, bool, error) {
+	if !b.looked[host] {
+		bare := strings.TrimPrefix(host, "www.")
+		owners, err := LoadHostOwners(ctx, b.tx, []string{host, bare})
+		if err != nil {
+			return domain.HostOwner{}, false, err
+		}
+		for h, list := range owners {
+			b.owners[h] = list
+		}
+		b.looked[host], b.looked[bare] = true, true
+	}
+	owner, ok := b.owners.At(host, t)
+	return owner, ok, nil
 }
 
 func (p *Processor) noteService(ctx context.Context, b *batch, o *domain.Observation) error {
@@ -583,6 +572,13 @@ func (p *Processor) compose(id string, o *domain.Observation) event {
 		Route: o.Route, ContentType: o.ContentType, Referrer: o.Referrer, RayID: o.RayID, Outcome: o.Outcome,
 		Country: o.Country, Status: o.Status, Duration: o.DurationMS, Legacy: o.Legacy, Excluded: o.Excluded,
 		Sources: []string{o.Source}, Trust: o.Trust}
+	// The host's policy decides "host", now and in a rebuild; v0.1.3 stored its settings' host exclusion.
+	if e.Excluded == "host" {
+		e.Excluded = ""
+	}
+	if e.Excluded == "" && o.Operational {
+		e.Excluded = "host"
+	}
 	if e.Referrer != "" {
 		e.RefHost, e.RefPath, _ = domain.Referrer(e.Referrer)
 	}

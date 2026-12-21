@@ -1,6 +1,7 @@
 package testdb
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/lsariol/tide/internal/source/blackbox"
@@ -46,22 +48,6 @@ var JourneyNow = time.Date(2026, 3, 2, 15, 0, 0, 0, time.UTC)
 const JourneySettings = `
 version: 1
 historical_start: 2026-03-01T00:00:00Z
-projects:
-  - id: personal-site
-    name: Personal site
-    aliases: [personal-web]
-    hosts: [personal.example.com]
-  - id: example-site
-    name: Example site
-    aliases: [example-web]
-    hosts: [www.example.com]
-  - id: status-site
-    name: Status page
-    aliases: [status-web]
-    hosts: [status.example.com]
-  - id: legacy-site
-    aliases: [legacy-web]
-    hosts: [legacy.example.com]
 blackbox:
   history: false
   legacy:
@@ -94,6 +80,36 @@ cloudflare:
     enabled: true
     lookback: 4h
 `
+
+// JourneyProjects are the journey's projects as an earlier release's settings left them: IDs apart
+// from the compose names, which are their aliases, and one hostname each.
+var JourneyProjects = []struct{ ID, Name, Alias, Host string }{
+	{"personal-site", "Personal site", "personal-web", "personal.example.com"},
+	{"example-site", "Example site", "example-web", "www.example.com"},
+	{"status-site", "Status page", "status-web", "status.example.com"},
+	{"legacy-site", "legacy-site", "legacy-web", "legacy.example.com"},
+}
+
+// SeedProjects stores the journey's projects, aliases and hostname owners, as the migrations
+// leave a database the previous release's settings filled.
+func (d *DB) SeedProjects(t testing.TB) {
+	t.Helper()
+	ctx := context.Background()
+	for _, p := range JourneyProjects {
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO tide.projects (id, name, origin) VALUES ($1, $2, 'config')`, []any{p.ID, p.Name}},
+			{`INSERT INTO tide.project_aliases (alias, project_id, origin) VALUES ($1, $2, 'config')`, []any{p.Alias, p.ID}},
+			{`INSERT INTO tide.host_owners (host, since, project_id, analytics, origin) VALUES ($1, '-infinity', $2, 'audience', 'config')`, []any{p.Host, p.ID}},
+		} {
+			if _, err := d.Store.Write.Exec(ctx, q.sql, q.args...); err != nil {
+				t.Fatalf("seeding project %s: %v", p.ID, err)
+			}
+		}
+	}
+}
 
 const (
 	firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"

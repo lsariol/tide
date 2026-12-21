@@ -191,9 +191,7 @@ func newHarness(t *testing.T, settings string) *harness {
 	}
 	t.Cleanup(lease.Release)
 	h.lease = lease
-	if err := SyncProjects(context.Background(), db.Store.Write, h.cfg); err != nil {
-		t.Fatal(err)
-	}
+	db.SeedProjects(t)
 	h.runner = &Runner{Cfg: h.cfg, Store: db.Store, Proc: NewProcessor(h.cfg, testdb.JourneyKey), Norm: NewNormalizer(h.cfg),
 		Health: health.New(testdb.JourneyNow), Log: quietLog(), Now: func() time.Time { return testdb.JourneyNow }, Generation: lease.Generation}
 	h.runner.Proc.SetRanges(domain.Ranges{"openai-gptbot": {netip.MustParsePrefix(testdb.JourneyRanges)}})

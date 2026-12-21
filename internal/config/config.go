@@ -31,7 +31,10 @@ type Env struct {
 	ReaderURL   string // tide_reader
 	BlackboxURL string
 	// BlackboxToken is Tide's feed:read and status:read token for Blackbox; empty turns the source off.
-	BlackboxToken            string
+	BlackboxToken string
+	SonarURL      string
+	// SonarToken is Tide's monitor:read token for Sonar's project metadata; empty turns the sync off.
+	SonarToken               string
 	VisitorKey               []byte
 	CloudflareAccessToken    string
 	CloudflareAnalyticsToken string
@@ -49,8 +52,10 @@ const (
 	KeyReaderURL       = "TIDE_DATABASE_READER_URL"
 	KeyBlackboxURL     = "TIDE_BLACKBOX_URL"
 	KeyBlackboxToken   = "SHARED_BLACKBOX_TIDE_TOKEN"
+	KeySonarURL        = "TIDE_SONAR_URL"
+	KeySonarToken      = "SHARED_SONAR_TIDE_TOKEN"
 	KeyVistaToken      = "SHARED_TIDE_VISTA_TOKEN"
-	KeySonarToken      = "SHARED_TIDE_SONAR_TOKEN"
+	KeySonarConsumer   = "SHARED_TIDE_SONAR_TOKEN" // Sonar's token for Tide's API, the other way round
 	KeyVisitorKey      = "TIDE_VISITOR_HMAC_SECRET"
 	KeyCFAccessToken   = "TIDE_CLOUDFLARE_ACCESS_TOKEN"
 	KeyCFAnalyticToken = "TIDE_CLOUDFLARE_ANALYTICS_TOKEN"
@@ -68,6 +73,8 @@ func LoadEnv(getenv func(string) string, needDB bool) (Env, error) {
 		ReaderURL:                strings.TrimSpace(getenv(KeyReaderURL)),
 		BlackboxURL:              strings.TrimRight(strings.TrimSpace(getenv(KeyBlackboxURL)), "/"),
 		BlackboxToken:            strings.TrimSpace(getenv(KeyBlackboxToken)),
+		SonarURL:                 strings.TrimRight(strings.TrimSpace(getenv(KeySonarURL)), "/"),
+		SonarToken:               strings.TrimSpace(getenv(KeySonarToken)),
 		CloudflareAccessToken:    strings.TrimSpace(getenv(KeyCFAccessToken)),
 		CloudflareAnalyticsToken: strings.TrimSpace(getenv(KeyCFAnalyticToken)),
 		ConfigPath:               strings.TrimSpace(getenv(KeyConfig)),
@@ -87,6 +94,9 @@ func LoadEnv(getenv func(string) string, needDB bool) (Env, error) {
 	if e.BlackboxURL == "" {
 		e.BlackboxURL = "http://blackbox-api:3190"
 	}
+	if e.SonarURL == "" {
+		e.SonarURL = "http://sonar-api:2500"
+	}
 	if e.ConfigPath == "" {
 		e.ConfigPath = DefaultConfigPath
 	} else {
@@ -94,6 +104,9 @@ func LoadEnv(getenv func(string) string, needDB bool) (Env, error) {
 	}
 	if e.BlackboxToken != "" && len(e.BlackboxToken) < MinSecretLength {
 		return e, fmt.Errorf("config: %s is %d characters; Blackbox refuses tokens under %d, so check the value in Cove", KeyBlackboxToken, len(e.BlackboxToken), MinSecretLength)
+	}
+	if e.SonarToken != "" && len(e.SonarToken) < MinSecretLength {
+		return e, fmt.Errorf("config: %s is %d characters; Sonar refuses tokens under %d, so check the value in Cove", KeySonarToken, len(e.SonarToken), MinSecretLength)
 	}
 	if !needDB {
 		return e, nil
@@ -120,7 +133,7 @@ type File struct {
 	Sessions        Sessions       `yaml:"sessions"`
 	Storage         Storage        `yaml:"storage"`
 	Blackbox        Blackbox       `yaml:"blackbox"`
-	Projects        []Project      `yaml:"projects"`
+	Sonar           Sonar          `yaml:"sonar"`
 	Discovery       Discovery      `yaml:"discovery"`
 	IgnoreProjects  []string       `yaml:"ignore_projects"`
 	Exclusions      Exclusions     `yaml:"exclusions"`
@@ -130,11 +143,8 @@ type File struct {
 	Cloudflare      Cloudflare     `yaml:"cloudflare"`
 
 	// Parsed values, filled by Validate.
-	Start         time.Time           `yaml:"-"`
-	ExcludedIPs   []netip.Prefix      `yaml:"-"`
-	ProjectByID   map[string]*Project `yaml:"-"`
-	ProjectByName map[string]string   `yaml:"-"` // alias → project ID
-	HostProject   map[string]string   `yaml:"-"` // host → project ID
+	Start       time.Time      `yaml:"-"`
+	ExcludedIPs []netip.Prefix `yaml:"-"`
 }
 
 // Sessions are the inference thresholds; both are inclusive.
@@ -171,18 +181,15 @@ type Legacy struct {
 	IPTrust string `yaml:"ip_trust"`
 }
 
-// Project is a stable project ID with the names and hosts it has had.
-type Project struct {
-	ID      string   `yaml:"id"`
-	Name    string   `yaml:"name"`
-	Aliases []string `yaml:"aliases"`
-	Hosts   []string `yaml:"hosts"`
+// Sonar is where project hostnames and analytics policies come from: each service's labels.
+type Sonar struct {
+	Enabled      bool          `yaml:"enabled"`
+	PollInterval time.Duration `yaml:"poll_interval"`
 }
 
-// Discovery adds compose projects and host names Tide sees but the file doesn't list.
+// Discovery adds the compose projects Tide sees in Blackbox's lines as projects.
 type Discovery struct {
 	Projects bool `yaml:"projects"`
-	Hosts    bool `yaml:"hosts"`
 }
 
 // Exclusions keep requests out of visitor statistics; they're stored, marked, and never associated.
@@ -190,8 +197,6 @@ type Exclusions struct {
 	IPs        []string `yaml:"ips"`
 	UserAgents []string `yaml:"user_agents"`
 	Paths      []string `yaml:"paths"`
-	// Hosts are left out entirely, at the origin and at the edge: a tool's own hostname, say.
-	Hosts []string `yaml:"hosts"`
 }
 
 // Classification decides static assets, background requests and legacy page paths.
@@ -274,7 +279,8 @@ func Default() File {
 		Storage:  Storage{WarnGB: 4, UrgentGB: 5, Sample: time.Hour},
 		Blackbox: Blackbox{Enabled: true, PollInterval: 5 * time.Second, Batch: 1000, GapPollInterval: 5 * time.Minute,
 			GapOverlap: 24 * time.Hour, RetryMin: time.Second, RetryMax: time.Minute, History: true},
-		Discovery:      Discovery{Projects: true, Hosts: false},
+		Sonar:          Sonar{Enabled: true, PollInterval: 5 * time.Minute},
+		Discovery:      Discovery{Projects: true},
 		IgnoreProjects: []string{"tide", "blackbox", "sonar", "vista", "cove", "lighthouse", "sparkdb", "cloudflared"},
 		Exclusions:     Exclusions{UserAgents: []string{"Sonar/"}, Paths: []string{"/healthz", "/readyz"}},
 		Classification: Classification{
@@ -310,9 +316,31 @@ func Load(path string, required bool) (File, error) {
 	return Parse(data)
 }
 
+// removed are keys earlier versions read, with what replaced them.
+var removed = []struct{ path, why string }{
+	{"projects", "project hostnames and IDs now come from each service's labels, through Sonar"},
+	{"discovery.hosts", "hostnames now come from each service's labels, through Sonar"},
+	{"exclusions.hosts", "a service labelled com.mobasity.analytics: operational-only is left out instead"},
+}
+
 // Parse reads YAML over the defaults, refusing unknown keys, then validates.
 func Parse(data []byte) (File, error) {
 	f := Default()
+	var raw map[string]any
+	if err := yaml.Unmarshal(data, &raw); err == nil {
+		for _, r := range removed {
+			parent, key, nested := strings.Cut(r.path, ".")
+			m := raw
+			if nested {
+				m, _ = raw[parent].(map[string]any)
+			} else {
+				key = parent
+			}
+			if _, ok := m[key]; ok {
+				return f, fmt.Errorf("config: %s was removed in v0.1.4: %s; delete it from the settings file", r.path, r.why)
+			}
+		}
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
@@ -322,7 +350,6 @@ func Parse(data []byte) (File, error) {
 }
 
 var (
-	idPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	hostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 	attrPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 )
@@ -366,38 +393,8 @@ func (f *File) Validate() error {
 		bad("blackbox: retry_min must be above 0 and retry_max at least retry_min")
 	}
 
-	f.ProjectByID = map[string]*Project{}
-	f.ProjectByName = map[string]string{}
-	f.HostProject = map[string]string{}
-	for i := range f.Projects {
-		p := &f.Projects[i]
-		if !idPattern.MatchString(p.ID) {
-			bad("projects: id %q must be lowercase letters, digits and -, at most 63", p.ID)
-			continue
-		}
-		if _, dup := f.ProjectByID[p.ID]; dup {
-			bad("projects: id %q is listed twice", p.ID)
-		}
-		f.ProjectByID[p.ID] = p
-		if p.Name == "" {
-			p.Name = p.ID
-		}
-		for _, a := range append([]string{p.ID}, p.Aliases...) {
-			if other, dup := f.ProjectByName[a]; dup && other != p.ID {
-				bad("projects: alias %q belongs to both %s and %s", a, other, p.ID)
-			}
-			f.ProjectByName[a] = p.ID
-		}
-		for _, h := range p.Hosts {
-			h = strings.ToLower(h)
-			if !hostPattern.MatchString(h) {
-				bad("projects: %s's host %q isn't a host name", p.ID, h)
-			}
-			if other, dup := f.HostProject[h]; dup && other != p.ID {
-				bad("projects: host %q belongs to both %s and %s", h, other, p.ID)
-			}
-			f.HostProject[h] = p.ID
-		}
+	if f.Sonar.Enabled && (f.Sonar.PollInterval < time.Minute || f.Sonar.PollInterval > time.Hour) {
+		bad("sonar: poll_interval must be from 1m to 1h")
 	}
 	seenLegacy := map[string]bool{}
 	for i := range f.Blackbox.Legacy {
@@ -409,11 +406,6 @@ func (f *File) Validate() error {
 		l.Host = strings.ToLower(l.Host)
 		if l.Host != "" && !hostPattern.MatchString(l.Host) {
 			bad("blackbox.legacy: %s's host %q isn't a host name", l.Project, l.Host)
-		}
-		if l.Host != "" {
-			if owner, ok := f.HostProject[l.Host]; ok && f.ProjectByName[l.Project] != "" && owner != f.ProjectByName[l.Project] {
-				bad("blackbox.legacy: %s's host %q belongs to project %s", l.Project, l.Host, owner)
-			}
 		}
 		switch l.IPTrust {
 		case "":
@@ -435,12 +427,6 @@ func (f *File) Validate() error {
 			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
 		}
 		f.ExcludedIPs = append(f.ExcludedIPs, p.Masked())
-	}
-	for i, h := range f.Exclusions.Hosts {
-		f.Exclusions.Hosts[i] = strings.ToLower(strings.TrimSpace(h))
-		if f.Exclusions.Hosts[i] == "" || strings.ContainsAny(f.Exclusions.Hosts[i], "/: ") {
-			bad("exclusions: %q isn't a host name", h)
-		}
 	}
 	for _, a := range f.Events.Attributes {
 		if !attrPattern.MatchString(a) {
@@ -468,11 +454,18 @@ func (f *File) Validate() error {
 		bad("cloudflare: security and edge need at least one entry in cloudflare.zones")
 	}
 	seenZone := map[string]bool{}
-	for _, z := range cf.Zones {
+	for i, z := range cf.Zones {
 		if z.Tag == "" || seenZone[z.Tag] {
 			bad("cloudflare.zones: each zone needs its tag, listed once")
 		}
 		seenZone[z.Tag] = true
+		for j, h := range z.Hosts {
+			h = strings.ToLower(strings.TrimSpace(h))
+			if !hostPattern.MatchString(h) {
+				bad("cloudflare.zones: %s's host %q isn't a host name", z.Tag, h)
+			}
+			f.Cloudflare.Zones[i].Hosts[j] = h
+		}
 	}
 	if cf.MinSpacing < 0 || cf.MinSpacing > time.Minute {
 		bad("cloudflare: min_spacing must be from 0 to 1m")

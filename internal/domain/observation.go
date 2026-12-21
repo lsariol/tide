@@ -100,6 +100,8 @@ type Observation struct {
 	AttrsDropped  bool
 	Legacy        bool
 	Excluded      string // why it's kept out of visitor statistics, or empty
+	// Operational is set while processing, never stored: its host's owner then called its traffic operational only.
+	Operational bool
 }
 
 // SetClient classifies a User-Agent into o; the string itself isn't kept.
