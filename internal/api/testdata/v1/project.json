@@ -566,6 +566,7 @@
             "name": "2xx"
           }
         ],
+        "top_failing_routes": [],
         "top_routes": [
           {
             "host": "personal.example.com",
@@ -573,6 +574,8 @@
             "path": "/",
             "project": "personal-site",
             "requests": 2,
+            "responses_4xx": 0,
+            "responses_5xx": 0,
             "route": "/"
           },
           {
@@ -581,6 +584,8 @@
             "path": "/about",
             "project": "personal-site",
             "requests": 1,
+            "responses_4xx": 0,
+            "responses_5xx": 0,
             "route": "/about"
           },
           {
@@ -589,6 +594,8 @@
             "path": "/api/status",
             "project": "personal-site",
             "requests": 1,
+            "responses_4xx": 0,
+            "responses_5xx": 0,
             "route": "/api/status"
           },
           {
@@ -597,6 +604,8 @@
             "path": "/projects",
             "project": "personal-site",
             "requests": 1,
+            "responses_4xx": 0,
+            "responses_5xx": 0,
             "route": "/projects"
           }
         ],

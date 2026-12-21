@@ -188,7 +188,10 @@ type Traffic struct {
 	Bytes      Bytes        `json:"response_bytes"`
 	Audience   Audience     `json:"audience"`
 	Routes     []RouteStats `json:"top_routes"`
-	Edge       *Edge        `json:"edge"`
+	// FailingRoutes are the paths that answered the most 5xx, then 4xx, static and background
+	// requests included: the paths behind status_classes' errors.
+	FailingRoutes []RouteStats `json:"top_failing_routes"`
+	Edge          *Edge        `json:"edge"`
 }
 
 // BasisCounts says how requests were classified: from their User-Agent, by the coarser rules
@@ -231,6 +234,9 @@ type RouteStats struct {
 	Route     *string `json:"route"`
 	Requests  int64   `json:"requests"`
 	PageViews int64   `json:"page_views"`
+	// Responses4xx and Responses5xx count the requests whose client got a 4xx or a 5xx status.
+	Responses4xx int64 `json:"responses_4xx"`
+	Responses5xx int64 `json:"responses_5xx"`
 }
 
 // Project is a stable project with its names, hosts and services.

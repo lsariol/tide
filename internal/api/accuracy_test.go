@@ -200,3 +200,38 @@ func TestStorageGrowthNeedsAWeek(t *testing.T) {
 		t.Errorf("samples over 9 days: %s %v", s.GrowthBasis, s.GrowthPerDay)
 	}
 }
+
+// The failing paths account for every 4xx and 5xx in status_classes, static files included, which
+// the most requested paths leave out.
+func TestFailingRoutesExplainTheErrors(t *testing.T) {
+	j := newJourneyAPI(t)
+	tag, err := j.l.DB.Store.Write.Exec(context.Background(), `UPDATE tide.events SET static = true, path = '/app.js', route = NULL, status = 502, is_page_view = false
+		WHERE id = (SELECT id FROM tide.events WHERE kind = 'http' AND excluded IS NULL AND status = 200 AND host = 'www.example.com' ORDER BY id LIMIT 1)`)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("making a static file fail: %v (%d rows)", err, tag.RowsAffected())
+	}
+	_, tr, _ := j.get(t, "/v1/traffic?"+day+"&bucket=hour", vistaToken)
+	classes := map[string]float64{}
+	for _, x := range dig(tr, "data", "status_classes").([]any) {
+		classes[dig(x, "name").(string)] = num(x, "count")
+	}
+	failing := dig(tr, "data", "top_failing_routes").([]any)
+	var c4, c5 float64
+	for _, x := range failing {
+		c4, c5 = c4+num(x, "responses_4xx"), c5+num(x, "responses_5xx")
+		if num(x, "responses_4xx")+num(x, "responses_5xx") > num(x, "requests") {
+			t.Errorf("more errors than requests: %v", x)
+		}
+	}
+	if c4 != classes["4xx"] || c5 != classes["5xx"] || c5 != 2 {
+		t.Errorf("failing paths: %v 4xx and %v 5xx; status classes: %v", c4, c5, classes)
+	}
+	if len(failing) == 0 || dig(failing[0], "path") != "/app.js" {
+		t.Errorf("the static file should lead, its 5xx tied with /docs and its path first: %v", failing)
+	}
+	for _, x := range dig(tr, "data", "top_routes").([]any) {
+		if dig(x, "path") == "/app.js" {
+			t.Errorf("a static file among the most requested paths: %v", x)
+		}
+	}
+}
