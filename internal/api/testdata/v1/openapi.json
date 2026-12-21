@@ -3005,6 +3005,12 @@
           "requests": {
             "type": "integer"
           },
+          "responses_4xx": {
+            "type": "integer"
+          },
+          "responses_5xx": {
+            "type": "integer"
+          },
           "route": {
             "oneOf": [
               {
@@ -3022,7 +3028,9 @@
           "path",
           "route",
           "requests",
-          "page_views"
+          "page_views",
+          "responses_4xx",
+          "responses_5xx"
         ],
         "type": "object"
       },
@@ -3978,6 +3986,12 @@
             },
             "type": "array"
           },
+          "top_failing_routes": {
+            "items": {
+              "$ref": "#/components/schemas/RouteStats"
+            },
+            "type": "array"
+          },
           "top_routes": {
             "items": {
               "$ref": "#/components/schemas/RouteStats"
@@ -3999,6 +4013,7 @@
           "response_bytes",
           "audience",
           "top_routes",
+          "top_failing_routes",
           "edge"
         ],
         "type": "object"

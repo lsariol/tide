@@ -531,6 +531,8 @@
           "path": "/",
           "project": "example-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/"
         },
         {
@@ -539,6 +541,8 @@
           "path": "/docs",
           "project": "example-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/docs"
         },
         {
@@ -547,6 +551,8 @@
           "path": "/guide",
           "project": "example-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/guide"
         },
         {
@@ -555,6 +561,8 @@
           "path": "/robots.txt",
           "project": "example-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/robots.txt"
         }
       ],

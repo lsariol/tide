@@ -410,25 +410,59 @@ func (e *Engine) Traffic(ctx context.Context, f Filter) (Traffic, error) {
 			return t, err
 		}
 	}
-	// Grouped by the path requested: a route template can stand for many pages, and a catch-all one for every page a service doesn't know.
-	rows, err := e.DB.Query(ctx, `SELECT e.project_id, e.host, COALESCE(e.path, ''), mode() WITHIN GROUP (ORDER BY e.route),
-		count(*), count(*) FILTER (WHERE `+pageView+`)`+base+`
-		AND NOT e.static AND NOT e.background GROUP BY 1, 2, 3 ORDER BY 5 DESC, 3 LIMIT 20`, w.args...)
-	if err != nil {
-		return t, fmt.Errorf("database: counting routes: %w", err)
-	}
-	t.Routes, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (RouteStats, error) {
-		var x RouteStats
-		return x, r.Scan(&x.Project, &x.Host, &x.Path, &x.Route, &x.Requests, &x.PageViews)
-	})
-	if err != nil {
-		return t, fmt.Errorf("database: counting routes: %w", err)
-	}
-	if t.Routes == nil {
-		t.Routes = []RouteStats{}
+	if t.Routes, t.FailingRoutes, err = e.routes(ctx, base, w.args); err != nil {
+		return t, err
 	}
 	t.Edge, err = e.Edge(ctx, f)
 	return t, err
+}
+
+// The status classes a client got, as SQL aggregates over events.
+const (
+	responses4xx = `count(*) FILTER (WHERE e.status BETWEEN 400 AND 499)`
+	responses5xx = `count(*) FILTER (WHERE e.status BETWEEN 500 AND 599)`
+)
+
+// routes is the most requested paths, pages only, and the paths that failed most, everything
+// included, from one pass over the range's requests.
+func (e *Engine) routes(ctx context.Context, base string, args []any) (top, failing []RouteStats, err error) {
+	// Grouped by the path requested: a route template can stand for many pages, and a catch-all one for every page a service doesn't know.
+	const page = `NOT e.static AND NOT e.background`
+	rows, err := e.DB.Query(ctx, `WITH g AS (SELECT e.project_id, e.host, COALESCE(e.path, '') AS path,
+		mode() WITHIN GROUP (ORDER BY e.route) FILTER (WHERE `+page+`) AS page_route,
+		count(*) FILTER (WHERE `+page+`) AS page_n,
+		count(*) FILTER (WHERE `+page+` AND `+pageView+`) AS page_views,
+		count(*) FILTER (WHERE `+page+` AND e.status BETWEEN 400 AND 499) AS page_4xx,
+		count(*) FILTER (WHERE `+page+` AND e.status BETWEEN 500 AND 599) AS page_5xx,
+		mode() WITHIN GROUP (ORDER BY e.route) AS route, count(*) AS n,
+		count(*) FILTER (WHERE `+pageView+`) AS views, `+responses4xx+` AS r4xx, `+responses5xx+` AS r5xx`+base+`
+		GROUP BY 1, 2, 3)
+	(SELECT true, project_id, host, path, page_route, page_n, page_views, page_4xx, page_5xx FROM g
+	 WHERE page_n > 0 ORDER BY page_n DESC, path, host, project_id LIMIT 20)
+	UNION ALL
+	(SELECT false, project_id, host, path, route, n, views, r4xx, r5xx FROM g
+	 WHERE r4xx + r5xx > 0 ORDER BY r5xx DESC, r4xx DESC, path, host, project_id LIMIT 20)`, args...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("database: counting routes: %w", err)
+	}
+	defer rows.Close()
+	top, failing = []RouteStats{}, []RouteStats{}
+	for rows.Next() {
+		var isTop bool
+		var x RouteStats
+		if err := rows.Scan(&isTop, &x.Project, &x.Host, &x.Path, &x.Route, &x.Requests, &x.PageViews, &x.Responses4xx, &x.Responses5xx); err != nil {
+			return nil, nil, fmt.Errorf("database: counting routes: %w", err)
+		}
+		if isTop {
+			top = append(top, x)
+		} else {
+			failing = append(failing, x)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("database: counting routes: %w", err)
+	}
+	return top, failing, nil
 }
 
 // Projects lists every project with its counts in the range.

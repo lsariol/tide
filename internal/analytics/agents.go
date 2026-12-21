@@ -232,14 +232,14 @@ func (e *Engine) agentStats(ctx context.Context, w *where, limit int) ([]AgentSt
 // paths is the most requested paths under a base query.
 func (e *Engine) paths(ctx context.Context, base string, args []any) ([]RouteStats, error) {
 	rows, err := e.DB.Query(ctx, `SELECT e.project_id, e.host, COALESCE(e.path, ''), mode() WITHIN GROUP (ORDER BY e.route),
-		count(*), count(*) FILTER (WHERE e.is_page_view)`+base+`
+		count(*), count(*) FILTER (WHERE e.is_page_view), `+responses4xx+`, `+responses5xx+base+`
 		GROUP BY 1, 2, 3 ORDER BY 5 DESC, 3 LIMIT 20`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("database: counting paths: %w", err)
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (RouteStats, error) {
 		var x RouteStats
-		return x, r.Scan(&x.Project, &x.Host, &x.Path, &x.Route, &x.Requests, &x.PageViews)
+		return x, r.Scan(&x.Project, &x.Host, &x.Path, &x.Route, &x.Requests, &x.PageViews, &x.Responses4xx, &x.Responses5xx)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("database: counting paths: %w", err)

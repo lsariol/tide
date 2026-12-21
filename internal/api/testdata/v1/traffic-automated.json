@@ -565,6 +565,18 @@
           "name": "5xx"
         }
       ],
+      "top_failing_routes": [
+        {
+          "host": "www.example.com",
+          "page_views": 0,
+          "path": "/docs",
+          "project": "example-site",
+          "requests": 2,
+          "responses_4xx": 0,
+          "responses_5xx": 1,
+          "route": "/docs"
+        }
+      ],
       "top_routes": [
         {
           "host": "www.example.com",
@@ -572,6 +584,8 @@
           "path": "/docs",
           "project": "example-site",
           "requests": 2,
+          "responses_4xx": 0,
+          "responses_5xx": 1,
           "route": "/docs"
         },
         {
@@ -580,6 +594,8 @@
           "path": "/",
           "project": "example-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/"
         },
         {
@@ -588,6 +604,8 @@
           "path": "/api/status",
           "project": "personal-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/api/status"
         },
         {
@@ -596,6 +614,8 @@
           "path": "/guide",
           "project": "example-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/guide"
         }
       ],

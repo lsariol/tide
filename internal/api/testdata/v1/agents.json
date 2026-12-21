@@ -408,6 +408,8 @@
           "path": "/docs",
           "project": "example-site",
           "requests": 2,
+          "responses_4xx": 0,
+          "responses_5xx": 1,
           "route": "/docs"
         },
         {
@@ -416,6 +418,8 @@
           "path": "/",
           "project": "example-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/"
         },
         {
@@ -424,6 +428,8 @@
           "path": "/api/status",
           "project": "personal-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/api/status"
         },
         {
@@ -432,6 +438,8 @@
           "path": "/guide",
           "project": "example-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/guide"
         },
         {
@@ -440,6 +448,8 @@
           "path": "/robots.txt",
           "project": "example-site",
           "requests": 1,
+          "responses_4xx": 0,
+          "responses_5xx": 0,
           "route": "/robots.txt"
         }
       ],
