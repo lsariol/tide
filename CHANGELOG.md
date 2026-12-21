@@ -2,6 +2,35 @@
 
 All notable changes to Tide. Versions follow [semantic versioning](https://semver.org).
 
+## v0.1.4 (2026-12-21)
+
+Projects, hostnames and analytics policies now come from the services' own labels through Sonar instead of Tide's settings, with each hostname's ownership kept over time. Paths carry their error counts, and source health and readiness report recoveries and outages correctly.
+
+### Breaking
+- **The settings keys `projects`, `discovery.hosts` and `exclusions.hosts` are removed.** Tide refuses to start while the settings file has any of them, with a message saying what replaced each; delete them before upgrading. The migration keeps the mapping they described.
+- **Sonar v0.4.0 or later and a Sonar token are needed.** The compose file passes `SHARED_SONAR_TIDE_TOKEN`, Tide's token with Sonar's `monitor:read` scope, so it must exist before a deployment. Without a value the project list is off and reported as misconfigured; a value under 32 characters stops Tide from starting.
+
+### Added
+- **Projects and hostnames from Sonar.** Every five minutes (`sonar.poll_interval`) Tide reads `GET /v1/monitor/projects` from Sonar (`TIDE_SONAR_URL`, `http://sonar-api:2500` by default): each service's public URL, its `com.mobasity.host-aliases` hostnames and its `com.mobasity.analytics` policy. A Docker Compose project Tide doesn't know yet becomes a project, with origin `sonar`; one it knew under another name keeps its ID through its aliases. Ingestion and queries never wait for Sonar.
+- **Hostname history** (`tide.host_owners`). Tide remembers which project owned each hostname and since when, with that ownership's policy. A request counts for the project that owned its hostname when it was made, so a hostname that moves keeps its earlier traffic with its earlier project, and a rebuild gives the same result. `/v1/hosts` shows the project that owned a hostname at the end of the range.
+- **`operational-only` services.** Their requests are still stored and counted in `/v1/hosts`, but are excluded from the audience figures with the `host` reason. A policy change applies to the hostname's stored requests on its own, in batches that survive a restart, and to the edge estimates at once.
+- **Safe handling of Sonar's answers.** When Sonar is unreachable, older than v0.4.0, or answers with a stale snapshot, the last good mapping stays. An invalid `analytics` label keeps the hostname's last known policy, and a new hostname with one starts operational-only. A hostname Sonar stops listing keeps its last owner. A hostname two projects claim stays with its current owner, or with none if it's new. Each case is a warning.
+- **The `sonar` source** in `/v1/sources` and `/v1/status`, partition `projects`, with a capability of `reference`, so it never decides an answer's coverage. Runtime source states gain `warnings`, and each warning is also listed in the status `attention`.
+- **`analytics`** on each of `/v1/hosts`' hosts: `audience`, `operational-only`, or `null` for a hostname no project owns.
+- **Errors per path.** Each path in `/v1/traffic`'s `top_routes` and in an agent's `top_paths` carries `responses_4xx` and `responses_5xx`. `/v1/traffic` adds `top_failing_routes`, the 20 paths with the most 5xx answers, then 4xx, with static files and background requests included.
+- **The `sonar` settings section**: `enabled` (on by default) and `poll_interval` (five minutes, between one minute and an hour).
+
+### Fixed
+- **A recovered source no longer reports its old error.** After a failure, a successful read cleared the failure count but kept `last_error`, both in `/v1/sources`' stored state and at runtime. It's now empty once a read succeeds, and `last_error_at` keeps when the last failure happened. An address list that recovers also returns from `degraded` to `running`.
+- **`/readyz` during a database outage.** A database that became unreachable while its schema version was being read was reported as "the database schema is behind this version". It's now reported as "the database isn't reachable".
+- **Cloudflare zone hosts** in the settings are checked and lowercased, so a host written in capitals matches the requests.
+- **The order of `top_routes`** is stable when two paths have the same count.
+
+### Changed
+- **Migration `00007_host_owners.sql`** adds `tide.host_owners`, seeded from the previous release's hostname mapping, so attribution carries over. A hostname whose requests that release excluded by its hostname setting starts operational-only. `tide.project_hosts` stays, no longer written, for a rollback. No rebuild is needed after upgrading.
+- **The host exclusion is decided when events are derived**, from the owner and policy at the request's time, instead of when request lines are read.
+- **Internal referrers** are those on any hostname a project has had, or on a Cloudflare zone's host, with or without `www.`.
+
 ## v0.1.3 (2026-12-18)
 
 Accuracy corrections from the first look at production figures: engagement counts real visits in consistent units, automation behind a browser's User-Agent is recognized, and comparisons, gaps and storage forecasts respect what Tide actually measured.

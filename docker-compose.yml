@@ -22,6 +22,7 @@ services:
       - TIDE_ADDR=:4040
       - TIDE_CONFIG=/etc/tide/tide.yaml
       - TIDE_BLACKBOX_URL=http://blackbox-api:3190
+      - TIDE_SONAR_URL=http://sonar-api:2500        # project hostnames and analytics policies
       - LOG_LEVEL=info
       - GOMEMLIMIT=200MiB                        # the Go runtime collects harder before reaching mem_limit
       - TIDE_DATABASE_URL=${TIDE_DATABASE_URL}
@@ -30,6 +31,7 @@ services:
       - TIDE_VISITOR_HMAC_SECRET=${TIDE_VISITOR_HMAC_SECRET}
       - SHARED_BLACKBOX_TIDE_TOKEN=${SHARED_BLACKBOX_TIDE_TOKEN}
       - SHARED_TIDE_VISTA_TOKEN=${SHARED_TIDE_VISTA_TOKEN}
+      - SHARED_SONAR_TIDE_TOKEN=${SHARED_SONAR_TIDE_TOKEN}   # Tide's token for Sonar's project list
       # Cloudflare's read-only tokens; each source stays off until tide.yaml enables it.
       - TIDE_CLOUDFLARE_ACCESS_TOKEN=${TIDE_CLOUDFLARE_ACCESS_TOKEN}
       - TIDE_CLOUDFLARE_ANALYTICS_TOKEN=${TIDE_CLOUDFLARE_ANALYTICS_TOKEN}
