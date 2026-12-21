@@ -682,6 +682,58 @@ func TestFeedErrorsKeepOrResetTheCursor(t *testing.T) {
 	}
 }
 
+// A source that recovers no longer reports the error it was retrying, stored or at runtime.
+func TestRecoveryClearsTheLastError(t *testing.T) {
+	h := newHarness(t, testdb.JourneySettings)
+	c := h.sources().Blackbox
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	outage := errors.New("Blackbox: can't reach the feed")
+	var seen struct {
+		stored, runtime string
+		state           string
+	}
+	steps := 0
+	err := h.runner.loop(ctx, domain.SourceBlackbox, domain.SourceBlackbox, "feed", time.Millisecond, time.Millisecond, func(ctx context.Context) (time.Duration, error) {
+		steps++
+		switch steps {
+		case 1: // the first read creates the stored state
+			return h.runner.blackboxStep(ctx, c)
+		case 2:
+			return 0, outage
+		case 3:
+			seen.stored = h.state(t, domain.SourceBlackbox, "feed").LastError
+			for _, r := range h.runner.Health.Sources() {
+				if r.Name == domain.SourceBlackbox {
+					seen.runtime, seen.state = r.LastError, r.State
+				}
+			}
+			return h.runner.blackboxStep(ctx, c)
+		}
+		cancel()
+		return 0, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seen.stored != outage.Error() || seen.runtime != outage.Error() || seen.state != "degraded" {
+		t.Fatalf("while failing: stored %q, runtime %q, state %q", seen.stored, seen.runtime, seen.state)
+	}
+	if st := h.state(t, domain.SourceBlackbox, "feed"); st.LastError != "" || st.Failures != 0 {
+		t.Errorf("stored after recovery: last_error %q, consecutive failures %d", st.LastError, st.Failures)
+	}
+	if n := scalar[int64](t, h, `SELECT count(*) FROM tide.source_state WHERE source = 'blackbox' AND partition = 'feed' AND last_error_at IS NOT NULL AND failures = 1`); n != 1 {
+		t.Error("the time of the last error and the failure count should stay")
+	}
+	for _, r := range h.runner.Health.Sources() {
+		if r.Name == domain.SourceBlackbox {
+			if r.LastError != "" || r.Retries != 0 || r.LastErrorAt == nil || r.Failed != 1 {
+				t.Errorf("runtime after recovery: last_error %q, retries %d, last_error_at %v, failed %d", r.LastError, r.Retries, r.LastErrorAt, r.Failed)
+			}
+		}
+	}
+}
+
 func TestBlackboxGapsCopied(t *testing.T) {
 	h := newHarness(t, testdb.JourneySettings)
 	c := "example-web-site"

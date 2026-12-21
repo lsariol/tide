@@ -69,7 +69,7 @@ func SaveProgress(ctx context.Context, tx pgx.Tx, source, partition string, p Pr
 		coverage = COALESCE($7, coverage),
 		received = received + $8, accepted = accepted + $9, ignored = ignored + $10, deduplicated = deduplicated + $11,
 		malformed = malformed + $12, suppressed = suppressed + $13, attrs_lost = attrs_lost + $14,
-		batches = batches + 1, last_batch_ms = $15, consecutive_failures = 0,
+		batches = batches + 1, last_batch_ms = $15, consecutive_failures = 0, last_error = '',
 		last_success_at = now(), last_attempt_at = now(),
 		newest_event_at = GREATEST(newest_event_at, $16),
 		position_at = COALESCE($17, position_at),
